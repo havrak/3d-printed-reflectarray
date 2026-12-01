@@ -89,17 +89,19 @@ of 360° leaves an array with missing phases.
 
 ### `select.py`
 
-Interval covering: the minimal set of heights whose intervals cover `[0, 360)`
-without gaps. The greedy algorithm is optimal for this problem — from the current
-frontier, take the interval reaching furthest.
+Interval covering: a set of heights whose intervals cover the target range
+without gaps. The greedy algorithm is optimal for a fixed start; the start is
+optimised over, because phase is a circle and insisting on coverage beginning at
+0° would report nothing whenever the achievable band sits elsewhere.
 
-Ties in height count are broken by summed systematic sensitivity, so among
-solutions needing the same number of heights the one with more robust bands wins.
+**Ranking is coverage first, then height span.** The span — shortest to tallest
+element — is what decides how close the array is to a uniform height. Two heights
+0.2 mm apart give a nearly flat surface; two heights 5 mm apart do not, even
+though both are two heights. Counting heights cannot distinguish them, and the
+count is the quantity the mechanical argument cares least about.
 
-The two cases discussed for this design fall out of the same code:
-
-- **one height covers everything** → count is 1, tie-break picks the flattest
-- **none does** → count grows, tie-break picks the least sensitive combination
+Ties are broken by summed systematic sensitivity, so an equally compact solution
+with more robust bands wins.
 
 `best_single_height()` reports the widest single height separately, because a
 uniform-height design is materially simpler to build and its feasibility is worth
