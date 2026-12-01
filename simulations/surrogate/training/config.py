@@ -106,7 +106,7 @@ STRATA = [
     {"name": "P0.4_er5-6",  "p_ratio": 0.4, "eps_r": (5.0, 6.0)},
     {"name": "P0.4_er7",    "p_ratio": 0.4, "eps_r": 7.0},
     {"name": "P0.4_er7.5",  "p_ratio": 0.4, "eps_r": 7.5},
-    {"name": "P0.5_er4.5",  "p_ratio": 0.5, "eps_r": 4.5},
+    # {"name": "P0.5_er4.5",  "p_ratio": 0.5, "eps_r": 4.5},
 ]
 
 # Columns used to evaluate the strata above. Listed so the split files can
@@ -180,10 +180,10 @@ STD_FLOOR = 1e-12
 # which is exactly the extrapolation regime that matters here.
 
 SEARCH_SPACE = {
-    "n_layers":     {"type": "int", "low": 2, "high": 6},
-    "width":        {"type": "int", "low": 64, "high": 512, "log": True},
-    "activation":   {"type": "categorical", "choices": ["SiLU", "ELU", "GELU"]},
-    "lr":           {"type": "float", "low": 5e-5, "high": 6e-3, "log": True},
+    "n_layers":     {"type": "int", "low": 4, "high": 7}, # originally started 2 - 5, however it kept capping out
+    "width":        {"type": "int", "low": 128, "high": 1024, "log": True},
+    "activation":   {"type": "categorical", "choices": ["SiLU", "GELU"]}, # originally also had ELU, not a sigle time ELU was chosen
+    "lr":           {"type": "float", "low": 5e-5, "high": 1.5e-4, "log": True},
     "weight_decay": {"type": "float", "low": 1e-5, "high": 1e-2, "log": True},
 }
 
@@ -230,7 +230,7 @@ BATCH_SIZE = 1024
 
 # Number of Optuna trials. Each trial trains on every fold, so the cost is
 # trials x folds x epochs.
-N_TRIALS = 100
+N_TRIALS = 250
 
 # Pruning: abandon a trial whose fold is clearly worse than the median of
 # completed trials at the same epoch. Set to 0 to disable.
@@ -253,10 +253,10 @@ PRUNER_WARMUP_EPOCHS = 30
 # rate; the budget is generous enough that early stopping, not the cap, decides
 # when training ends.
 
-MAX_EPOCHS = 800
+MAX_EPOCHS = 1500
 
 # Stop a fold when the stopping metric has not improved for this many epochs.
-EARLY_STOP_PATIENCE = 40
+EARLY_STOP_PATIENCE = 80
 
 # How much improvement counts as progress, so noise does not reset the patience
 # counter.
@@ -380,8 +380,8 @@ ENSEMBLE_SEED_STRIDE = 101
 # ENSEMBLE_EPOCHS_MULTIPLIER accounts for the ensemble seeing more data than a
 # fold: each fold trains on 80 % of the training portion, the ensemble on all of
 # it, and more data usually shifts the optimum slightly later.
-ENSEMBLE_EPOCH_SELECT = "median"    # "min" | "median" | "max"
-ENSEMBLE_EPOCHS_MULTIPLIER = 1.4
+ENSEMBLE_EPOCH_SELECT = "max"    # "min" | "median" | "max"
+ENSEMBLE_EPOCHS_MULTIPLIER = 1.2
 
 # Upper bound, so a pathological cross-validation result cannot produce an
 # absurd training run. Also the fallback when cv_best_params.npz carries no

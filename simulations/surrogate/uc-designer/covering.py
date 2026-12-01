@@ -1,34 +1,27 @@
 """
-Choose the minimal set of heights whose intervals cover the required phase range.
+Choose the set of heights whose intervals cover the required phase range.
 
 The problem is interval covering: given, for each height, a set of contiguous
-phase intervals, find the smallest number of heights whose union covers the
-target range without gaps.
+phase intervals, find a small set of heights whose union covers the target range
+without gaps.
 
-The greedy algorithm is optimal for this problem — at each step, from the current
-frontier, take the interval that reaches furthest. There is no case where a
-shorter-reaching choice leads to a better global solution, because all intervals
-are contiguous and the frontier is a single point.
+The greedy algorithm is optimal for interval covering from a fixed start — at
+each step, from the current frontier, take the interval that reaches furthest.
+The start itself is not fixed: phase is a circle, so the search runs from every
+interval lower bound and keeps the best result.
 
-Ties in height count are broken by the summed systematic sensitivity of the
-chosen intervals: among solutions needing the same number of heights, prefer the
-one whose bands are least sensitive to printer bias. That is free to compute and
-strictly better for manufacturability.
+What "best" means
+-----------------
+Coverage first, then how close the result is to a uniform-height build.
 
-The two cases discussed for the design fall out of the same code:
-    - if one height covers everything, the count is 1 and the tie-break picks the
-      flattest such height
-    - if none does, the count grows and the tie-break picks the least sensitive
-      combination
+The cost is the height SPAN, not the height count. Two heights 0.2 mm apart give
+a nearly flat surface, which is what the uniform-height architecture was chosen
+for; two heights 5 mm apart do not, even though both are two heights. Counting
+heights cannot tell those apart, and the count is the quantity the mechanical
+argument cares least about.
 
-The target width comes from `config.PHASE_RANGE_DEG`, which may be less than a
-full cycle: the array is small and the illumination taper means the outermost
-elements contribute little, so a modest shortfall costs aperture efficiency
-rather than correctness.
-
-Named `covering.py` rather than `select.py` because `select` is a standard
-library module name; a local file of that name shadows it and breaks any
-transitive import of it, including torch's.
+Ties beyond the span are broken by the summed systematic sensitivity of the
+chosen bands, so an equally compact solution with more robust bands wins.
 """
 
 from __future__ import annotations
@@ -108,6 +101,32 @@ class Selection:
     @property
     def complete(self) -> bool:
         return not self.gaps
+
+    @property
+    def height_span(self) -> float:
+        """
+        Distance from the shortest to the tallest element, mm.
+
+        This is the quantity that decides how close the array is to a uniform
+        height. Two heights 0.2 mm apart are nearly flat; two heights 5 mm apart
+        are a genuinely stepped surface. Counting heights alone cannot tell those
+        apart, so the span is what the search should minimise after coverage.
+        """
+        return max(self.heights) - min(self.heights) if self.heights else 0.0
+
+    @property
+    def height_step(self) -> float:
+        """
+        Largest gap between adjacent heights, mm.
+
+        A better measure of buildability than the span when there are three or
+        more heights: a set spread evenly across a small span is easier to print
+        than one with a single large jump. Zero for a uniform-height design.
+        """
+        if len(self.heights) < 2:
+            return 0.0
+        ordered = sorted(self.heights)
+        return max(b - a for a, b in zip(ordered, ordered[1:]))
 
 
 def _sensitivity_of(
@@ -254,12 +273,23 @@ def greedy_cover(
     for s in sorted(set(starts)):
         sel = _greedy_from(coverages, sens_by_height, s, width)
 
-        # Rank by what was ACHIEVED, then by cost. Ranking on height count first
-        # would make an empty selection — which covers nothing but needs no
-        # heights — beat every real solution, so the search would always return
-        # zero heights.
+        # Rank by what was ACHIEVED, then by how close the result is to a
+        # uniform-height build. Coverage comes first so an empty selection
+        # cannot win by needing no heights.
+        #
+        # The cost term is the height SPAN, not the height count. Two heights
+        # 0.2 mm apart give a nearly flat surface, which is what the uniform-
+        # height architecture was chosen for; two heights 5 mm apart do not.
+        # Counting heights cannot distinguish those, and the count is what the
+        # thesis actually cares least about.
         complete = sel.covered >= width - 0.5
-        key = (complete, sel.covered, -sel.n_heights, -sel.total_sensitivity)
+        key = (
+            complete,
+            sel.covered,
+            -sel.height_span,
+            -sel.n_heights,
+            -sel.total_sensitivity,
+        )
 
         if best_key is None or key > best_key:
             best_key = key
@@ -312,6 +342,8 @@ def write_csv(path: Path, selections: list[Selection]) -> None:
         rows.append({
             "n_heights": sel.n_heights,
             "heights": " ".join(f"{h:.2f}" for h in sel.heights),
+            "height_span_mm": sel.height_span,
+            "height_step_mm": sel.height_step,
             "covered_deg": sel.covered,
             "complete": int(sel.complete),
             "n_gaps": len(sel.gaps),
@@ -338,6 +370,9 @@ def report(selection: Selection, single: Selection | None,
 
     print(f"minimal set          : {selection.n_heights} height(s) "
           f"{[f'{h:.2f}' for h in selection.heights]}")
+    print(f"height span          : {selection.height_span:.2f} mm"
+          + (f"  (largest step {selection.height_step:.2f} mm)"
+             if selection.n_heights > 1 else "  (uniform height)"))
     print(f"covered              : {selection.covered:.1f} of "
           f"{target_deg:.0f} deg")
 
@@ -393,12 +428,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.sweep:
         print("\n=== height count versus required range ===")
-        print(f"{'range (deg)':>12} {'heights':>8} {'covered':>9}  set")
-        print("-" * 72)
+        print(f"{'range (deg)':>12} {'heights':>8} {'covered':>9} "
+              f"{'span':>7}  set")
+        print("-" * 78)
         for rng in sorted(args.sweep, reverse=True):
             sel = greedy_cover(coverages, grid, (0.0, rng))
             heights = " ".join(f"{h:.1f}" for h in sel.heights)
-            print(f"{rng:12.0f} {sel.n_heights:8d} {sel.covered:9.1f}  {heights}")
+            print(f"{rng:12.0f} {sel.n_heights:8d} {sel.covered:9.1f} "
+                  f"{sel.height_span:7.2f}  {heights}")
         print()
 
     single = best_single_height(coverages, grid)

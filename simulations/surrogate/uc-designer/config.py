@@ -91,11 +91,11 @@ LAYER_HEIGHT_MM = 0.1
 # recomputing it downstream invites drift.
 
 A_MIN_MM = 0.40
-A_MAX_MM = 2.60
+A_MAX_MM = 2.75
 A_STEP_MM = 0.005
 
 RATIO_MIN = 1.00
-RATIO_MAX = 2.40
+RATIO_MAX = 3.00
 RATIO_STEP = 0.005
 
 # Minimum printable semi-minor axis, mm. Sets the smallest usable `b`, and
@@ -104,8 +104,8 @@ RATIO_STEP = 0.005
 B_MIN_MM = 0.30
 
 # Clearance between the rotated ellipse's bounding box and the cell edge, mm.
-# Must match the value used when the dataset was built, so that the grid
-# excludes the same geometries the model never saw.
+# Must match or be bigger than the value used when the dataset was built,
+# so that the grid excludes the same geometries the model never saw.
 CLEARANCE_MM = 0.01
 
 # Cell footprint as a fraction of lambda0. Fixed by the design decision to use
@@ -185,11 +185,11 @@ SLOPE_MAX_DEG_PER_MM = 400.0
 # also sits at 45 degrees to a rectilinear raster; whether the bias is the same
 # along both semi-axes is worth measuring rather than assuming.
 
-DELTA_A_BIAS_MM = 0.02
-DELTA_B_BIAS_MM = 0.02
+DELTA_A_BIAS_MM = 0.01
+DELTA_B_BIAS_MM = 0.01
 
-DELTA_A_RANDOM_MM = 0.02
-DELTA_B_RANDOM_MM = 0.02
+DELTA_A_RANDOM_MM = 0.01
+DELTA_B_RANDOM_MM = 0.01
 
 # Number of Monte Carlo draws for the yield estimate per grid point.
 YIELD_SAMPLES = 0
