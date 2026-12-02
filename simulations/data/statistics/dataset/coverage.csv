@@ -444,7 +444,7 @@ P_ratio	epsilon_r	H_pillar	ratio	n_samples	a_min	a_max	a_span	a_limit	coverage	e
 0.4	7.5	6.6	1.3	86	0.4	2.2349	1.835	2.2403	1.0020				elipse_pillar_p_ratio_0.4_per_7.5_part_1
 0.4	7.5	6.6	1.4	53	0.4	2.35	1.950	2.3000	1.0262				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
 0.4	7.5	6.6	1.5	149	0.4	2.397	1.997	2.3518	1.0236				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
-0.4	7.5	6.6	1.6	143	0.4	2.397	1.997	2.3968	1.0043				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
+0.4	7.5	6.6	1.6	144	0.4	2.397	1.997	2.3968	1.0043				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
 0.4	7.5	6.6	1.7	50	0.4	2.426	2.026	2.4362	0.9999				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
 0.4	7.5	6.6	1.8	52	0.4	2.461	2.061	2.4708	1.0001				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3
 0.4	7.5	6.6	1.9	53	0.4	2.491	2.091	2.5012	0.9999				elipse_pillar_p_ratio_0.4_per_7-7.5_part_3

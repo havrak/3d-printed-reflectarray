@@ -38,4 +38,5 @@ simulations/cst/feasibility_study_elip_pillar
 simulations/data/pillar/
 simulations/data/export/
 simulations/data/void/
+simulations/data/uc_grid.npz
 

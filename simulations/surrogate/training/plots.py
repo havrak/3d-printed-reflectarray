@@ -49,55 +49,79 @@ def read_csv(path: Path) -> list[dict]:
 # Plots
 # --------------------------------------------------------------------------- #
 
-def plot_error_vs_a(rows: list[dict], out_path: Path, tol: float) -> None:
+def plot_error_vs_a(rows: list[dict], out_dir: Path, tol: float) -> list[Path]:
     """
-    Error and both ensemble spreads against the tuning variable.
+    Error and ensemble spread against the tuning variable, one file per panel.
 
-    Three panels sharing the x axis: the absolute phase error with its spread,
-    the offset error with its spread, and the within-tolerance fraction. The two
-    spreads are shown separately because they measure different things and the
-    offset is the one the CP condition depends on.
+    Written as three separate figures rather than one three-panel figure: each
+    panel is a different quantity and they are used independently -- a slide or
+    a thesis figure usually wants only one of them, and a stacked figure wastes
+    space and forces the same aspect ratio on all three.
+
+    Returns the paths written.
     """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     a_mid = [(r["a_lo"] + r["a_hi"]) / 2.0 for r in rows]
+    written: list[Path] = []
 
-    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, figsize=(7, 9), sharex=True)
-
-    ax1.plot(a_mid, [r["phase_err_mae"] for r in rows], "o-",
-             label="MAE", color="C0")
-    ax1.plot(a_mid, [r["phase_err_rms"] for r in rows], "^--",
-             label="RMS", color="C0", alpha=0.7)
-    ax1.plot(a_mid, [r["sigma_phi_rms"] for r in rows], "s:",
-             label="spread", color="C3", alpha=0.7)
-    ax1.set_ylabel("phi_major (deg)")
-    ax1.set_title("Absolute phase: error versus ensemble spread")
-    ax1.grid(True, alpha=0.3)
-    ax1.legend(fontsize=8)
-
-    ax2.plot(a_mid, [r["dphi_err_mae"] for r in rows], "o-",
-             label="MAE", color="C1")
-    ax2.plot(a_mid, [r["dphi_err_rms"] for r in rows], "^--",
-             label="RMS", color="C1", alpha=0.7)
-    ax2.plot(a_mid, [r["sigma_dphi_rms"] for r in rows], "s:",
-             label="spread", color="C3", alpha=0.7)
-    ax2.set_ylabel("delta phi (deg)")
-    ax2.set_title("Inter-axis offset: error versus ensemble spread")
-    ax2.grid(True, alpha=0.3)
-    ax2.legend(fontsize=8)
-
-    ax3.plot(a_mid, [100.0 * r["dphi_within"] for r in rows], "^-", color="C2")
-    ax3.axhline(100-tol, linestyle=":", color="grey",
-                label=f"{tol:g} deg tolerance")
-    ax3.set_xlabel("a (mm)")
-    ax3.set_ylabel("within tolerance (%)")
-    ax3.set_ylim(0, 102)
-    ax3.grid(True, alpha=0.3)
-    ax3.legend()
-
+    # --- absolute phase ---
+    fig, ax = plt.subplots(figsize=(6, 3.6))
+    ax.plot(a_mid, [r["phase_err_mae"] for r in rows], "o-",
+            label="MAE", color="C0")
+    ax.plot(a_mid, [r["phase_err_rms"] for r in rows], "^--",
+            label="RMS", color="C0", alpha=0.7)
+    ax.plot(a_mid, [r["sigma_phi_rms"] for r in rows], "s:",
+            label="spread", color="C3", alpha=0.7)
+    ax.set_xlabel("$a$ (mm)")
+    ax.set_ylabel(r"$\varphi_{\mathrm{major}}$ (deg)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
     fig.tight_layout()
+    p = out_dir / "plot_phi_vs_a.pdf"
+    fig.savefig(p)
+    plt.close(fig)
+    written.append(p)
+
+    # --- inter-axis offset ---
+    fig, ax = plt.subplots(figsize=(6, 3.6))
+    ax.plot(a_mid, [r["dphi_err_mae"] for r in rows], "o-",
+            label="MAE", color="C1")
+    ax.plot(a_mid, [r["dphi_err_rms"] for r in rows], "^--",
+            label="RMS", color="C1", alpha=0.7)
+    ax.plot(a_mid, [r["sigma_dphi_rms"] for r in rows], "s:",
+            label="spread", color="C3", alpha=0.7)
+    ax.set_xlabel("$a$ (mm)")
+    ax.set_ylabel(r"$\Delta\varphi$ (deg)")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    p = out_dir / "plot_dphi_vs_a.pdf"
+    fig.savefig(p)
+    plt.close(fig)
+    written.append(p)
+
+    # --- within tolerance ---
+    fig, ax = plt.subplots(figsize=(6, 3.6))
+    ax.plot(a_mid, [100.0 * r["dphi_within"] for r in rows], "^-", color="C2")
+    ax.axhline(100 - tol, linestyle=":", color="grey",
+               label=f"{tol:g} deg tolerance")
+    ax.set_xlabel("$a$ (mm)")
+    ax.set_ylabel("within tolerance (%)")
+    ax.set_ylim(0, 102)
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    p = out_dir / "plot_within_tol_vs_a.pdf"
+    fig.savefig(p)
+    plt.close(fig)
+    written.append(p)
+
+    for p in written:
+        print(f"wrote {p}")
+    return written
     fig.savefig(out_path)
     plt.close(fig)
     print(f"wrote {out_path}")
@@ -330,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"writing  : {out_dir}")
 
     if a_rows:
-        plot_error_vs_a(a_rows, out_dir / "plot_error_vs_a.pdf", args.tol)
+        plot_error_vs_a(a_rows, out_dir, args.tol)
     if ratio_rows:
         plot_error_vs_ratio(ratio_rows, out_dir / "plot_error_vs_ratio.pdf")
     if strata_rows:

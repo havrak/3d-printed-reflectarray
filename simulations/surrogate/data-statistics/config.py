@@ -102,7 +102,7 @@ TARGET_STEP_MM = 0.02
 # One place to change how every figure looks. Sizes are inches; the figure size
 # suits a single-column thesis page.
 
-PLOT_FIGSIZE = (6.5, 4.2)
+PLOT_FIGSIZE = (9.5, 6.2)
 PLOT_DPI = 300
 PLOT_FORMAT = "pdf"              # pdf is vector; png/svg also work
 

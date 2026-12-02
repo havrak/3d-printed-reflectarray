@@ -429,6 +429,57 @@ def suggest(trial, name: str, spec: dict):
     raise ValueError(f"unknown search-space type {kind!r} for {name!r}")
 
 
+def save_best(
+    path: Path,
+    records: list[dict],
+    folds: int,
+    dataset_path: Path,
+    splits_path: Path,
+) -> None:
+    """
+    Write the current best configuration to disk.
+
+    Called after every completed trial rather than only at the end, so a study
+    that is interrupted -- or simply too long to finish in one sitting -- still
+    leaves a usable hyperparameter file behind. The file is overwritten each
+    time, so it always holds the best seen so far and never goes stale.
+
+    Written atomically: the payload goes to a temporary file which then replaces
+    the target, so interrupting the write cannot leave a truncated file that the
+    ensemble stage would fail to load.
+    """
+    if not records:
+        return
+
+    best_record = min(records, key=lambda r: r["val_loss_mean"])
+    best_epochs = [int(best_record[f"epoch_fold{f}"]) for f in range(folds)]
+
+    payload = {
+        **{k: np.array(best_record[k]) for k in (
+            "n_layers", "width", "activation", "lr", "weight_decay"
+        )},
+        "val_loss_mean": np.float64(best_record["val_loss_mean"]),
+        "n_trials": np.int64(len(records)),
+        "folds": np.int64(folds),
+        "dataset": np.array(str(dataset_path)),
+        "splits": np.array(str(splits_path)),
+        "best_epochs": np.array(best_epochs, dtype=np.int64),
+        "best_epoch_min": np.int64(min(best_epochs)),
+        "best_epoch_median": np.int64(int(np.median(best_epochs))),
+        "best_epoch_max": np.int64(max(best_epochs)),
+        "early_stop_mode": np.array(config.EARLY_STOP_DELTA_MODE),
+        "early_stop_patience": np.int64(config.EARLY_STOP_PATIENCE),
+        "early_stop_rel_delta": np.float64(config.EARLY_STOP_REL_DELTA),
+        "early_stop_min_delta": np.float64(config.EARLY_STOP_MIN_DELTA),
+        "max_epochs": np.int64(config.MAX_EPOCHS),
+    }
+
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    with open(tmp, "wb") as fh:
+        np.savez_compressed(fh, **payload)
+    tmp.replace(path)
+
+
 def run_tuning(
     dataset: dict[str, np.ndarray],
     splits: dict[str, np.ndarray],
@@ -436,8 +487,16 @@ def run_tuning(
     n_trials: int,
     device: str,
     log_path: Path,
+    best_path: Path | None = None,
+    dataset_path: Path | None = None,
+    splits_path: Path | None = None,
 ) -> tuple[dict, list[dict]]:
-    """Run the Optuna study and return (best_params, trial records)."""
+    """
+    Run the Optuna study and return (best_params, trial records).
+
+    When `best_path` is given, the best configuration is written there after
+    every completed trial, so an interrupted run still leaves a usable file.
+    """
     import optuna
 
     optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -542,6 +601,12 @@ def run_tuning(
                 f"act {params['activation']} lr {params['lr']:.2e}\n"
             )
 
+        # Persist the running best after every trial, so interrupting the study
+        # does not lose everything. Cheap: one small npz write per trial, and
+        # trials take minutes.
+        if best_path is not None and dataset_path is not None and splits_path is not None:
+            save_best(best_path, records, folds, dataset_path, splits_path)
+
         return record["val_loss_mean"]
 
     def on_trial_complete(study, trial):
@@ -630,9 +695,14 @@ def main(argv: list[str] | None = None) -> int:
     log_path = dataset_path.parent / config.TUNE_LOG_FILENAME
     log_path.write_text("", encoding="utf-8")
 
+    best_path = dataset_path.parent / config.BEST_PARAMS_FILENAME
+
     t0 = time.time()
     best, records = run_tuning(
         dataset, splits, args.folds, args.trials, device, log_path,
+        best_path=best_path,
+        dataset_path=dataset_path,
+        splits_path=folds_path,
     )
     elapsed = time.time() - t0
 
@@ -653,42 +723,19 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {k:<16} {v}")
 
     # ---- write ----
+    # The best-parameter file has already been written after every trial; this
+    # final call is just a formality so the file reflects the completed study.
     out_dir = dataset_path.parent
 
-    # Epoch statistics of the WINNING trial, not of the whole study: the
-    # ensemble will be trained with the winning hyperparameters, so those are
-    # the epochs that matter.
     best_record = min(records, key=lambda r: r["val_loss_mean"])
-    best_epochs = [best_record[f"epoch_fold{f}"] for f in range(args.folds)]
+    best_epochs = [int(best_record[f"epoch_fold{f}"]) for f in range(args.folds)]
 
     print(f"\nbest trial epochs per fold: {best_epochs}")
     print(f"  min {min(best_epochs)}  median {int(np.median(best_epochs))}  "
           f"max {max(best_epochs)}")
 
-    params_path = out_dir / config.BEST_PARAMS_FILENAME
-    np.savez_compressed(
-        params_path,
-        **{k: np.array(v) for k, v in best.items()},
-        val_loss_mean=np.float64(losses.min()),
-        n_trials=np.int64(len(records)),
-        folds=np.int64(args.folds),
-        dataset=np.array(str(dataset_path)),
-        splits=np.array(str(folds_path)),
-        # Per-fold stopping epochs of the winning trial, so the ensemble can be
-        # trained for a duration derived from what cross-validation measured.
-        best_epochs=np.array(best_epochs, dtype=np.int64),
-        best_epoch_min=np.int64(min(best_epochs)),
-        best_epoch_median=np.int64(int(np.median(best_epochs))),
-        best_epoch_max=np.int64(max(best_epochs)),
-        # Stopping rule actually used, so the epoch distribution can be read
-        # against the criterion that produced it.
-        early_stop_mode=np.array(config.EARLY_STOP_DELTA_MODE),
-        early_stop_patience=np.int64(config.EARLY_STOP_PATIENCE),
-        early_stop_rel_delta=np.float64(config.EARLY_STOP_REL_DELTA),
-        early_stop_min_delta=np.float64(config.EARLY_STOP_MIN_DELTA),
-        max_epochs=np.int64(config.MAX_EPOCHS),
-    )
-    print(f"\nwrote {params_path}")
+    save_best(best_path, records, args.folds, dataset_path, folds_path)
+    print(f"\nwrote {best_path}")
 
     trials_path = out_dir / config.TRIALS_CSV_FILENAME
     if records:
