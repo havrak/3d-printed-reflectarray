@@ -1,19 +1,25 @@
 """
 Figures for the unit-cell design study.
 
-Produces the plots that answer what the tables cannot answer at a glance, in the
-order they matter for the design decision:
+Produces every figure the design decision needs, in one run:
 
-    1. coverage per height       which heights can deliver what, and where the gaps are
-    2. sensitivity vs a          whether steep regions are usable at all
-    3. sigma vs a and ratio      where the model is thin, i.e. where more sims help
-    4. lookup quality            uncertainty and sensitivity across the phase range
+    1. coverage per height        which heights can deliver what, where the gaps are
+    2. sensitivity vs a           whether steep regions are usable at all
+    3. uncertainty maps           where the model is thin, i.e. where more sims help
+    4. lookup quality             uncertainty and sensitivity across the phase range
+    5. sensitivity vs ratio       process tolerance against elongation
+    6. ratio utilisation          which elongations actually survive the filters
 
-Saved as PDF next to the run directory so they can go into the thesis directly.
+All six are always written; there is no per-plot switch, because a partial set of
+figures is not useful for the design decision and a missing file is easy to
+mistake for a failed run.
+
+Saved as PDF so they can go into the thesis directly.
 
 Usage
 -----
     python plots.py --dir path/to/run
+    python plots.py --dir path/to/run --out figures/
 """
 
 from __future__ import annotations
@@ -74,11 +80,13 @@ def plot_coverage(rows: list[dict], out_path: Path) -> None:
     This is the figure that answers the architecture question: whether a single
     height spans the range, and if not, which heights fill which gaps.
     """
-    if not rows:
-        return
     plt = _plt()
 
-    heights = sorted({r["h_mm"] for r in rows})
+    heights = sorted({r["h_mm"] for r in rows}) if rows else []
+    if not heights:
+        print("  note: no coverage data; skipping uc_coverage.pdf")
+        return
+
     fig, ax = plt.subplots(figsize=(9, 0.28 * len(heights) + 1.5))
 
     for i, h in enumerate(heights):
@@ -108,13 +116,25 @@ def plot_coverage(rows: list[dict], out_path: Path) -> None:
 
 def plot_sensitivity(grid: dict, out_path: Path) -> None:
     """
-    Offset sensitivity against the tuning variable, for each height.
+    Process sensitivity against the tuning variable, for each height.
+
+    Plots the actual sensitivity in DEGREES, not the raw derivative. The two are
+    related by the printer bias:
+
+        sens = |d(phi)/da| * delta_a + |d(phi)/db| * delta_b
+
+    Plotting the derivative instead was misleading: a derivative of 200 deg/mm
+    reads as an alarming number, but at delta = 10 um it corresponds to only 2
+    degrees of actual sensitivity, which passes the filter comfortably. The
+    threshold lines are in degrees, so they only make sense against the
+    sensitivity.
 
     The comparison that decides whether steep regions are usable is between
-    d(dphi)/da and d(phi_major)/da. If the offset is much flatter than the phase,
-    a steep phase region costs gain but preserves polarisation, and can be used.
+    sens_dphi and sens_phi. If the offset is much flatter than the phase, a steep
+    phase region costs gain but preserves polarisation, and can be used.
     """
     if "sens_dphi" not in grid:
+        print("  note: no sensitivities; skipping uc_sensitivity.pdf")
         return
     plt = _plt()
 
@@ -123,24 +143,39 @@ def plot_sensitivity(grid: dict, out_path: Path) -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharex=True)
 
-    for key, ax, label in (
-        ("d_dphi_da", axes[0], "d(Δφ)/da  (deg/mm)"),
-        ("d_phi_da", axes[1], "d(φ_major)/da  (deg/mm)"),
+    for key, ax, label, limit in (
+        ("sens_dphi", axes[0], "offset sensitivity (deg)",
+         config.SENS_DPHI_MAX_DEG),
+        ("sens_phi", axes[1], "phase sensitivity (deg)",
+         config.SENS_PHI_MAX_DEG),
     ):
         field = grid[key]
         for i in range(0, len(h_values), max(1, len(h_values) // 8)):
-            profile = np.nanmedian(np.abs(field[i]), axis=1)
+            row = field[i]
+            # A row can be entirely NaN where the whole ratio range is invalid
+            # geometry; nanmedian would warn and produce NaN, which is harmless
+            # but noisy. Skip those rows instead.
+            if not np.any(np.isfinite(row)):
+                continue
+            profile = np.nanmedian(row, axis=1)
             ax.plot(a_values, profile, lw=1, alpha=0.8,
                     label=f"H={h_values[i]:.1f}")
 
-        ax.set_yscale("log")
+        ax.axhline(limit, ls="--", c="r", lw=1.2, label=f"limit {limit:.0f}")
         ax.set_xlabel("a (mm)")
         ax.set_ylabel(label)
         ax.grid(alpha=0.3)
+        ax.set_ylim(bottom=0, top=10)
+        ax.legend(fontsize=6, ncol=2)
 
     axes[0].set_title("Offset sensitivity (breaks polarisation)")
     axes[1].set_title("Phase sensitivity (costs gain only)")
-    axes[0].legend(fontsize=6, ncol=2)
+
+    fig.suptitle(
+        f"Process sensitivity along the tuning variable   "
+        f"(bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
+        fontsize=10,
+    )
 
     fig.tight_layout()
     fig.savefig(out_path)
@@ -203,6 +238,7 @@ def plot_lookup(rows: list[dict], out_path: Path) -> None:
     """
     found = [r for r in rows if r.get("found") == 1]
     if not found:
+        print("  note: no lookup data; skipping uc_lookup.pdf")
         return
     plt = _plt()
 
@@ -238,28 +274,206 @@ def plot_lookup(rows: list[dict], out_path: Path) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# 5. Sensitivity versus ratio
+# --------------------------------------------------------------------------- #
+
+def plot_sensitivity_vs_ratio(grid: dict, out_path: Path) -> None:
+    """
+    Process sensitivity against elongation, one line per height.
+
+    Two panels sharing the ratio axis: the offset sensitivity that breaks
+    polarisation, and the phase sensitivity that only costs gain.
+
+    Sensitivity rises with ratio because b = a/ratio shrinks, so a fixed absolute
+    printer tolerance is a larger relative change in the minor axis. That is the
+    mechanism that makes elongated cells fragile, and it is geometric rather than
+    a model artefact.
+    """
+    plt = _plt()
+
+    reduced = reduce_over_ratio(grid, ("sens_dphi", "sens_phi"))
+    ratio_values = grid["ratio_values"]
+    h_values = grid["h_values"]
+
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharex=True)
+
+    # Thin the height lines so the figure stays readable; the trend is the point.
+    step = max(1, len(h_values) // 10)
+
+    for i in range(0, len(h_values), step):
+        label = f"H={h_values[i]:.1f}"
+        axes[0].plot(ratio_values, reduced["sens_dphi"][i], lw=1, alpha=0.8,
+                     label=label)
+        axes[1].plot(ratio_values, reduced["sens_phi"][i], lw=1, alpha=0.8)
+
+    axes[0].axhline(config.SENS_DPHI_MAX_DEG, ls="--", c="r", lw=1.2,
+                    label=f"limit {config.SENS_DPHI_MAX_DEG:.1f}")
+    axes[0].set_ylabel("offset sensitivity (deg)")
+    axes[0].set_title("Offset sensitivity vs ratio\n(breaks polarisation)")
+    axes[0].legend(fontsize=6, ncol=2)
+
+    axes[1].axhline(config.SENS_PHI_MAX_DEG, ls="--", c="r", lw=1.2,
+                    label=f"limit {config.SENS_PHI_MAX_DEG:.1f}")
+    axes[1].set_ylabel("phase sensitivity (deg)")
+    axes[1].set_title("Phase sensitivity vs ratio\n(costs gain only)")
+    axes[1].legend(fontsize=6)
+
+    for ax in axes:
+        ax.grid(alpha=0.3)
+        ax.set_xlabel("ratio  a/b")
+        ax.set_xlim(ratio_values[0], ratio_values[-1])
+        ax.set_ylim(bottom=0, top=15)
+
+    fig.suptitle(
+        f"Process sensitivity across elongation   "
+        f"(bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
+        fontsize=10,
+    )
+
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+    print(f"wrote {out_path}")
+
+
+# --------------------------------------------------------------------------- #
+# 6. Ratio utilisation
+# --------------------------------------------------------------------------- #
+
+def plot_ratio_utilisation(grid: dict, out_path: Path) -> None:
+    """
+    Where in the ratio range the surviving candidates come from.
+
+    A survival count alone is ambiguous: a low count at high ratio could mean the
+    geometry is rejected, or that few points were ever proposed there. Plotting
+    the offset-passing population, the final survivors, and their ratio against
+    each other separates those.
+    """
+    from coverage import filter_stages
+
+    plt = _plt()
+
+    ratio_values = grid["ratio_values"]
+    h_values = grid["h_values"]
+    a_values = grid["a_values"]
+
+    _, R = np.meshgrid(a_values, ratio_values, indexing="ij")
+
+    n_dphi = np.zeros(len(ratio_values))
+    n_final = np.zeros(len(ratio_values))
+
+    for i in range(len(h_values)):
+        stages = filter_stages(grid, i)
+        for j in range(len(ratio_values)):
+            col = np.isclose(R, ratio_values[j])
+            n_dphi[j] += np.count_nonzero(stages["dphi"] & col)
+            n_final[j] += np.count_nonzero(stages["mag"] & col)
+
+    fig, ax = plt.subplots(figsize=(8.5, 4.4))
+    ax.plot(ratio_values, n_dphi, "-", lw=1.6, label="passes dphi = 90")
+    ax.plot(ratio_values, n_final, "-", lw=1.6, label="survives all filters")
+    ax.set_yscale("log")
+    ax.set_xlabel("ratio  a/b")
+    ax.set_ylabel("grid points (log)")
+    ax.set_title("Ratio utilisation, pooled over all heights")
+    ax.grid(alpha=0.3)
+    ax.legend(loc="lower right")
+
+    # The fraction surviving says whether a ratio is being rejected rather than
+    # merely under-proposed.
+    ax2 = ax.twinx()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        frac = np.where(n_dphi > 0, 100.0 * n_final / n_dphi, np.nan)
+    ax2.plot(ratio_values, frac, ":", c="grey", lw=1.4)
+    ax2.set_ylabel("survivors / dphi-passing (%)", color="grey")
+    ax2.set_ylim(0, 100)
+
+    fig.tight_layout()
+    fig.savefig(out_path)
+    plt.close(fig)
+    print(f"wrote {out_path}")
+
+
+# --------------------------------------------------------------------------- #
+# Reduction helper, shared by the ratio plots
+# --------------------------------------------------------------------------- #
+
+def reduce_over_ratio(
+    grid: dict[str, np.ndarray],
+    keys: tuple[str, ...],
+) -> dict[str, np.ndarray]:
+    """
+    Collapse the `a` axis, leaving one value per (height, ratio).
+
+    The median is used rather than the mean because sensitivity has a long tail
+    near resonance, and a mean would be dominated by a handful of steep points
+    the coverage filters reject anyway.
+
+    Only points satisfying the offset condition are reduced, because that is the
+    population the design draws from. A median over the whole grid would include
+    the low-ratio region where dphi never reaches 90 and which is therefore
+    irrelevant.
+    """
+    from coverage import filter_stages
+
+    h_values = grid["h_values"]
+    ratio_values = grid["ratio_values"]
+
+    out = {key: np.full((len(h_values), len(ratio_values)), np.nan)
+           for key in keys}
+
+    for i in range(len(h_values)):
+        mask = filter_stages(grid, i)["dphi"]
+        if not np.any(mask):
+            continue
+
+        for key in keys:
+            field = grid[key][i].astype(np.float64)
+            field = np.where(mask, field, np.nan)
+
+            for j in range(len(ratio_values)):
+                column = field[:, j]
+                finite = column[np.isfinite(column)]
+                if finite.size:
+                    out[key][i, j] = np.median(finite)
+
+    return out
+
+
+# --------------------------------------------------------------------------- #
 # Entry point
 # --------------------------------------------------------------------------- #
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dir", type=Path, default=config.DEFAULT_RUN_DIR)
+    parser.add_argument("--dir", type=Path, default=config.DEFAULT_RUN_DIR,
+                        help="run directory holding the grid and CSVs")
+    parser.add_argument("--out", type=Path, default=None,
+                        help="output directory for the figures; "
+                             "default is the run directory")
     args = parser.parse_args(argv)
 
     run_dir = args.dir.resolve()
-    grid = load_grid(run_dir)
+    out_dir = args.out.resolve() if args.out else run_dir
+    out_dir.mkdir(parents=True, exist_ok=True)
 
+    grid = load_grid(run_dir)
     coverage = read_csv(run_dir / config.COVERAGE_FILENAME)
     lookup = read_csv(run_dir / config.LOOKUP_FILENAME)
 
-    plot_coverage(coverage, run_dir / "uc_coverage.pdf")
-    plot_sensitivity(grid, run_dir / "uc_sensitivity.pdf")
-    plot_uncertainty(grid, run_dir / "uc_uncertainty.pdf")
+    print(f"run dir  : {run_dir}")
+    print(f"out dir  : {out_dir}")
 
-    if lookup:
-        plot_lookup(lookup, run_dir / "uc_lookup.pdf")
-    else:
-        print("note: no lookup table found, skipping uc_lookup.pdf")
+    if "sens_dphi" not in grid:
+        print("error: sensitivities missing; run sensitivity.py first")
+        return 1
+
+    plot_coverage(coverage, out_dir / "uc_coverage.pdf")
+    plot_sensitivity(grid, out_dir / "uc_sensitivity.pdf")
+    plot_uncertainty(grid, out_dir / "uc_uncertainty.pdf")
+    plot_lookup(lookup, out_dir / "uc_lookup.pdf")
+    plot_sensitivity_vs_ratio(grid, out_dir / "uc_sensitivity_vs_ratio.pdf")
+    plot_ratio_utilisation(grid, out_dir / "uc_ratio_utilisation.pdf")
 
     return 0
 

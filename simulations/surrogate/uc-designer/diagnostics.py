@@ -96,8 +96,9 @@ def minor_axis_profile(grid: dict[str, np.ndarray]) -> np.ndarray:
     """
     Typical semi-minor axis b = a/ratio at each ratio, mm.
 
-    Reduced by the median over `a`, matching how the sensitivity fields are
-    reduced, so the two panels are directly comparable.
+    Kept for callers that want to annotate the sensitivity curves with the
+    geometry that explains them. Not plotted by default: the trend is legible
+    from the sensitivity curves alone and the extra panel crowded the figure.
     """
     a_values = grid["a_values"]
     ratio_values = grid["ratio_values"]
@@ -118,11 +119,10 @@ def plot_sensitivity_vs_ratio(
     """
     Sensitivity against elongation, one line per height.
 
-    Three panels sharing the ratio axis: the offset sensitivity that breaks
-    polarisation, the phase sensitivity that only costs gain, and the minor axis
-    that explains the trend. Each height is a separate line because whether the
-    high-ratio end is usable can differ between the heights the coverage search
-    selected.
+    Two panels sharing the ratio axis: the offset sensitivity that breaks
+    polarisation, and the phase sensitivity that only costs gain. Each height is a
+    separate line because whether the high-ratio end is usable can differ between
+    the heights the coverage search selected.
     """
     import matplotlib
     matplotlib.use("Agg")
@@ -131,9 +131,8 @@ def plot_sensitivity_vs_ratio(
     reduced = reduce_over_ratio(grid, ("sens_dphi", "sens_phi"))
     ratio_values = grid["ratio_values"]
     h_values = grid["h_values"]
-    b_mm = minor_axis_profile(grid)
 
-    fig, axes = plt.subplots(1, 3, figsize=(13, 4.2), sharex=True)
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharex=True)
 
     # Thin the height lines so the figure stays readable; the trend is the point.
     step = max(1, len(h_values) // 10)
@@ -155,13 +154,6 @@ def plot_sensitivity_vs_ratio(
     axes[1].set_ylabel("phase sensitivity (deg)")
     axes[1].set_title("Phase sensitivity vs ratio\n(costs gain only)")
     axes[1].legend(fontsize=6)
-
-    axes[2].plot(ratio_values, b_mm, lw=1.5, c="k")
-    axes[2].axhline(config.B_MIN_MM, ls="--", c="r", lw=1.2,
-                    label=f"B_MIN {config.B_MIN_MM:.2f}")
-    axes[2].set_ylabel("semi-minor axis b (mm)")
-    axes[2].set_title("Minor axis vs ratio\n(explains the trend)")
-    axes[2].legend(fontsize=6)
 
     for ax in axes:
         ax.grid(alpha=0.3)

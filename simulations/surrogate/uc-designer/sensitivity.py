@@ -211,22 +211,27 @@ def systematic_sensitivity(
     a_values = grid["a_values"].astype(np.float64)
     ratio_values = grid["ratio_values"].astype(np.float64)
 
-    # Unwrap along both grid axes before differencing, so a value near the 0/360
-    # boundary does not appear as a 360-degree jump.
+    # The two derivatives need DIFFERENT unwraps, and sharing one corrupts both.
     #
-    # The masked version is essential: np.unwrap is a cumulative sum over the
-    # phase differences, so one NaN makes every later element of that row NaN.
-    # Invalid-geometry points are NaN and are scattered through the grid, so a
-    # plain unwrap would poison almost every row and make the sensitivities NaN
-    # nearly everywhere — silently, because the medians reported over finite
-    # values would still look healthy.
-    def unwrap(field: np.ndarray) -> np.ndarray:
-        valid = np.isfinite(field)
-        out = unwrap_masked(field, axis=1, valid=valid)
-        return unwrap_masked(out, axis=2, valid=np.isfinite(out))
+    # Unwrapping along the ratio axis adds a multiple of 360 to whole columns in
+    # order to make adjacent ratios continuous. That multiple depends on `a`, so
+    # the resulting field has artificial 360-degree steps along `a` wherever the
+    # added multiple changes. Differencing that field along `a` then reports a
+    # near-vertical spike at the step, which is a property of the unwrap and not
+    # of the structure.
+    #
+    # Each derivative is therefore taken from a field unwrapped along its own
+    # axis only. The masked version is essential either way: np.unwrap is a
+    # cumulative sum over the phase differences, so one NaN makes every later
+    # element of that row NaN, and invalid-geometry points are scattered through
+    # the grid.
+    def unwrap_along(field: np.ndarray, axis: int) -> np.ndarray:
+        return unwrap_masked(field, axis=axis, valid=np.isfinite(field))
 
-    phi = unwrap(grid["phi_major"])
-    dphi = unwrap(grid["dphi"])
+    phi_da = unwrap_along(grid["phi_major"], axis=1)
+    phi_dr = unwrap_along(grid["phi_major"], axis=2)
+    dphi_da_field = unwrap_along(grid["dphi"], axis=1)
+    dphi_dr_field = unwrap_along(grid["dphi"], axis=2)
 
     da = 2 * step_cells * float(a_values[1] - a_values[0])
     dr = 2 * step_cells * float(ratio_values[1] - ratio_values[0])
@@ -236,9 +241,10 @@ def systematic_sensitivity(
     with np.errstate(divide="ignore", invalid="ignore"):
         db_from_dr = -(R**2) / A
 
-    def pair(field: np.ndarray, prefix: str) -> dict[str, np.ndarray]:
-        d_da = _central_difference(field, axis=1, step_cells=step_cells) / da
-        d_dr = _central_difference(field, axis=2, step_cells=step_cells) / dr
+    def pair(field_da: np.ndarray, field_dr: np.ndarray,
+             prefix: str) -> dict[str, np.ndarray]:
+        d_da = _central_difference(field_da, axis=1, step_cells=step_cells) / da
+        d_dr = _central_difference(field_dr, axis=2, step_cells=step_cells) / dr
         d_db = d_dr * db_from_dr
 
         return {
@@ -248,8 +254,8 @@ def systematic_sensitivity(
         }
 
     out: dict[str, np.ndarray] = {}
-    out.update(pair(phi, "phi"))
-    out.update(pair(dphi, "dphi"))
+    out.update(pair(phi_da, phi_dr, "phi"))
+    out.update(pair(dphi_da_field, dphi_dr_field, "dphi"))
     return out
 
 
@@ -314,6 +320,72 @@ def add_sensitivities(
     grid["sens_rand"] = random_sensitivity(grid, step_cells)
     return grid
 
+def report_convergence(
+    grid: dict[str, np.ndarray],
+    bias_a: float,
+    bias_b: float,
+    steps: tuple[int, ...] = (1, 2, 3, 5, 8, 12),
+) -> int:
+    """
+    Report the sensitivities at several stencil widths.
+
+    A derivative computed by finite difference is only meaningful if the stencil
+    is narrow compared with the feature it is measuring. Near a resonance the
+    phase can swing through a full cycle over a fraction of a millimetre, so a
+    stencil wider than the resonance averages across it and understates the true
+    slope; a stencil narrower than the resonance resolves it and gives the large
+    value.
+
+    Comparing step sizes therefore distinguishes two cases that look identical in
+    a single run:
+
+        the value is stable with step   -> the feature is resolved, trust it
+        the value falls with step      -> the feature is narrower than the
+                                          stencil, and the number is a lower bound
+
+    Median and p95 are reported rather than the mean, because the distribution is
+    heavy-tailed by construction: most of the grid is far from resonance.
+    """
+    print(f"bias: a={bias_a:.3f} mm  b={bias_b:.3f} mm")
+    print(f"grid: {len(grid['h_values'])} heights, "
+          f"{len(grid['a_values'])} a-values, "
+          f"{len(grid['ratio_values'])} ratio-values")
+    print(f"da per cell: {config.A_STEP_MM:.3f} mm\n")
+
+    print(f"{'cells':>6} {'da (mm)':>9} "
+          f"{'phi med':>9} {'phi p95':>9} {'phi max':>10} "
+          f"{'dphi med':>9} {'dphi p95':>9} {'dphi max':>10}")
+    print("-" * 84)
+
+    for step in steps:
+        work = {k: v for k, v in grid.items()
+                if k not in ("sens_phi", "sens_dphi", "d_phi_da", "d_phi_db",
+                             "d_dphi_da", "d_dphi_db", "slope_da", "sens_rand")}
+        add_sensitivities(work, bias_a, bias_b, step_cells=step)
+
+        def stats(key: str) -> tuple[float, float, float]:
+            v = work[key][np.isfinite(work[key])]
+            if not v.size:
+                return float("nan"), float("nan"), float("nan")
+            return (float(np.median(v)), float(np.quantile(v, 0.95)),
+                    float(v.max()))
+
+        pm, pp, px = stats("sens_phi")
+        dm, dp, dx = stats("sens_dphi")
+
+        print(f"{step:6d} {step * config.A_STEP_MM:9.3f} "
+              f"{pm:9.2f} {pp:9.2f} {px:10.1f} "
+              f"{dm:9.2f} {dp:9.2f} {dx:10.1f}")
+
+    print("\nHow to read this:")
+    print("  median and p95 stable with step -> the bulk is resolved")
+    print("  max stable with step            -> the extreme is a real feature")
+    print("  max falling as 1/step           -> a 360-degree unwrap artefact")
+    print("  max falling faster than 1/step  -> a resonance narrower than the")
+    print("                                     stencil, so the value is a bound")
+
+    return 0
+
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
@@ -325,21 +397,31 @@ def main(argv: list[str] | None = None) -> int:
                         help="systematic bias along the semi-major axis, mm")
     parser.add_argument("--bias-b", type=float, default=config.DELTA_B_BIAS_MM,
                         help="systematic bias along the semi-minor axis, mm")
+    parser.add_argument("--step", type=int, default=config.SENSITIVITY_STEP_CELLS,
+                        help="stencil half-width in grid cells; larger smooths "
+                             "over narrow resonances")
+    parser.add_argument("--convergence", action="store_true",
+                        help="report the derivative at several step sizes "
+                             "instead of writing, to check the stencil is fine "
+                             "enough")
     args = parser.parse_args(argv)
 
     run_dir = args.dir.resolve()
     grid = load_grid(run_dir)
+
+    if args.convergence:
+        return report_convergence(grid, args.bias_a, args.bias_b)
 
     out_path = run_dir / config.GRID_FILENAME
     if "sens_dphi" in grid and not args.force:
         print(f"sensitivities already present in {out_path}; use --force")
         return 0
 
-    print(f"step  : {config.SENSITIVITY_STEP_CELLS} cells "
-          f"({config.SENSITIVITY_STEP_CELLS * config.A_STEP_MM:.2f} mm in a)")
+    print(f"step  : {args.step} cells "
+          f"({args.step * config.A_STEP_MM:.2f} mm in a)")
     print(f"bias  : a={args.bias_a:.3f} mm  b={args.bias_b:.3f} mm")
 
-    add_sensitivities(grid, args.bias_a, args.bias_b)
+    add_sensitivities(grid, args.bias_a, args.bias_b, step_cells=args.step)
 
     # Report each quantity with its units, and use absolute values for the
     # percentiles of signed fields so the numbers are comparable to the limits.

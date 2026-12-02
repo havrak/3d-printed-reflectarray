@@ -91,11 +91,11 @@ LAYER_HEIGHT_MM = 0.1
 # recomputing it downstream invites drift.
 
 A_MIN_MM = 0.40
-A_MAX_MM = 2.75
+A_MAX_MM = 2.73
 A_STEP_MM = 0.005
 
 RATIO_MIN = 1.00
-RATIO_MAX = 3.00
+RATIO_MAX = 3.35
 RATIO_STEP = 0.005
 
 # Minimum printable semi-minor axis, mm. Sets the smallest usable `b`, and

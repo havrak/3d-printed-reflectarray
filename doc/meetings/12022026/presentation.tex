@@ -1,0 +1,780 @@
+\documentclass[aspectratio=43]{beamer}
+\usetheme{Berlin}
+
+\usepackage[english]{babel}
+\usecolortheme{dolphin}
+\usepackage{collargs}
+\usepackage{tikz}
+\usepackage{tikz-cd}
+\usetikzlibrary{arrows.meta,calc,decorations.pathreplacing}
+
+\usepackage{graphicx}
+\usepackage{dirtree}
+\usepackage{listings}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[utf8]{inputenc}
+\usepackage{caption}
+\usepackage{bbding}
+\usepackage{xurl}
+\usepackage{scrextend}
+\usepackage{minted}
+\usepackage{appendixnumberbeamer}
+\usepackage[backend=bibtex, style=numeric, maxcitenames=1, isbn=false, url=false, doi=false, eprint=false]{biblatex}
+
+\addbibresource{../../doc/bibliography.bib}
+
+\captionsetup{labelformat=empty}
+
+\beamertemplatenavigationsymbolsempty
+\defbeamertemplate*{title page}{customized}[1][]
+{
+\usebeamerfont{title}\inserttitle\par
+\usebeamerfont{subtitle}\usebeamercolor[fg]{subtitle}\insertsubtitle\par
+\bigskip
+\usebeamerfont{author}\insertauthor\par
+\usebeamerfont{institute}\insertinstitute\par
+\usebeamerfont{date}\insertdate\par
+\usebeamercolor[fg]{titlegraphic}\inserttitlegraphic
+}
+
+\hypersetup{unicode}
+\hypersetup{breaklinks=true}
+
+\title{LP $\Rightarrow$ CP 3D Printed Reflectarray}
+\subtitle{Prepared for meeting on 12.2.2026}
+\author{Havránek Kryštof}
+\date{}
+\institute{CTU, NTUST}
+\setbeamertemplate{sidebar right}{}
+\setbeamertemplate{footline}{%
+\hfill\textbf{\insertframenumber{}/\inserttotalframenumber} \hspace{0.01cm} \vspace{0.1cm}}
+\setbeamerfont{footnote}{size=\tiny}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \maketitle
+\end{frame}
+
+\clearpage
+\setcounter{framenumber}{0}
+
+% =====================================================================
+\section{Introduction}
+
+\begin{frame}[fragile]
+  \frametitle{Introduction}
+  \begin{itemize}
+    \item Goals
+      \begin{enumerate}
+        \item Design a reflectarray with LP $\Rightarrow$ CP polarization transformation.
+        \item Utilizing additional degrees of freedom in UC geometry definition create an array more uniform in height.
+        \item Avoid problems of shadowing, small structures.
+        \item Target frequency around 15 GHz (band of secondary TM/TC links to satellites).
+      \end{enumerate}
+    \item Problems
+      \begin{itemize}
+        \item Not possible to design UC by hand $\Rightarrow$ requires optimization.
+        \item CST's optimizer not suitable for the task.
+        \item Stability of the structure.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{Design Process}
+  \begin{itemize}
+    \item Design on a MLP based surrogate model, later finetuning with CST.
+    \item Steps:
+      \begin{enumerate}
+        \item From simulations manually identify regions where it's plausible solution could lie.
+        \item Create large datasets of different configurations.
+        \item Cross validation + ensemble training.
+        \item Compute dense grid - find optimal solution.
+        \item Surrogate $\Rightarrow$ CST validation.
+        \item Slicer $\Rightarrow$ CST validation.
+      \end{enumerate}
+  \end{itemize}
+\end{frame}
+
+
+
+
+\section{Dataset}
+
+\begin{frame}[fragile]
+  \frametitle{Unit Cell Geometry --- Parameters}
+  \begin{center}
+    \begin{tikzpicture}[scale=1.15]
+      % square footprint
+      \draw[thick] (0,0) rectangle (2.2,2.2);
+      % P_ratio: cell side
+      \draw[<->] (0,-0.35) -- (2.2,-0.35);
+      \node[below] at (1.1,-0.35) {\small $P = P_{\mathrm{ratio}}\,\lambda_0$};
+
+      % cell centre
+      \coordinate (c) at (1.1,1.1);
+
+      % rotated ellipse
+      \begin{scope}[rotate around={45:(c)}]
+        \filldraw[orange!55,draw=black,thick] (c) ellipse (0.95 and 0.42);
+      \end{scope}
+
+      % a : semi-major axis
+      \draw[-,thick] (c) -- ++(45:0.95) node[midway,above left,yshift=-10pt, xshift=10pt] {\small $a$};
+      % b : semi-minor axis
+      \draw[-,thick] (c) -- ++(135:0.42) node[midway,above right,xshift=-10pt, yshift=-13pt] {\small $b$};
+
+      % rotation angle indicator
+      \draw[dashed,gray] (c) -- ++(0:0.95);
+      \draw[->,gray] ($(c)+(0:0.75)$) arc[start angle=0,end angle=45,radius=0.75];
+      \node[gray] at ($(c)+(22:0.95)$) {\small $45^\circ$};
+
+      % clearance
+      \draw[dashed,red] (0.2,0.2) rectangle (2.0,2.0);
+      \node[red,below] at (1.6,2.16) {\scriptsize clearance};
+    \end{tikzpicture}
+  \end{center}
+  \vspace{0.1cm}
+  \begin{itemize}
+    \item $a$, $b$ --- semi-major/minor axes of the element, $\frac{a}{b} = $ \verb|ratio| $\in [1, 3.2]$.
+    \item $\varepsilon_r$ -- permittivity, set by \verb|epsilon_r| $\in \{4.5,5,6,7,7.5\}$.
+    \item $P$ --- cell footprint, set by \verb|P_ratio|.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+
+\begin{frame}[fragile]
+  \frametitle{Data Coverage }
+  \begin{center}
+    \includegraphics[width=0.7\textwidth]{../../../simulations/data/statistics/dataset/counts_summary.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \begin{itemize}
+    \item Each geometry is a sweep of $a$ at fixed $(\texttt{P\_ratio}, \varepsilon_r, H_{\mathrm{pillar}}, \texttt{ratio})$.
+    \item 33561 samples, making up 478 unique geometries.
+		\item Only \verb|P_ratio=0.4| were included in the dataset.
+		\item Heavily skewed towards $\epsilon_r = 4.5$ $\Rightarrow$ suboptimal.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{Data Coverage --- Tuning Variable $a$}
+  \begin{center}
+    \includegraphics[width=0.7\textwidth]{../../../simulations/data/statistics/dataset/a_hist_P0.4_er4.5.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \begin{itemize}
+    \item Higher the \texttt{ratio}, the higher $a_\mathrm{max}$ is reachable.
+		\item Low $a$ values aren't interesting -- don't enable strong anisotropy.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Data Coverage --- Anisotropy \texttt{ratio}}
+  \begin{center}
+    \includegraphics[width=0.78\textwidth]{../../../simulations/data/statistics/dataset/ratio_hist_P0.4_er4.5.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \begin{itemize}
+    \item \texttt{ratio} takes few discrete values, so bars sit on the values themselves rather than on numeric bins.
+    \item $\texttt{ratio}=1$ is retained as edge case --- the model must interpolate correctly down to it.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Dataset --- Processing Pipeline}
+  \small
+  \begin{enumerate}
+    \item \textbf{Walk} the dataset tree; every directory holding \texttt{.s2p} files is one sweep.
+    \item \textbf{Join} metadata: the run id in the filename is matched against the CST \texttt{result\_navigator.csv}.
+      \begin{itemize}
+        \item A blacklist can exclude whole parameter groups before any file is opened.
+      \end{itemize}
+    \item \textbf{Rotate} each sample into its principal-axis basis.
+      \begin{itemize}
+        \item The cell is mirror-symmetric about its diagonals, so the eigenbasis is at $45^\circ$ and $135^\circ$, not on the array axes.
+        \item A congruence transform $R(\theta)\,S\,R(\theta)^T$ is searched for the $\theta$ that minimises off-diagonal energy.
+        \item The recovered $\theta^\ast$ doubles as a validity check: if it drifts from $45^\circ$ the cell has lost its symmetry.
+      \end{itemize}
+    \item \textbf{Band context}: the phase curve across the simulated band is kept for the band features.
+    \item \textbf{Validate} and drop samples failing any check.
+  \end{enumerate}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Dataset --- Validation Filters}
+  \small
+  \begin{center}
+    \begin{tabular}{ll}
+      \hline
+      \textbf{Reason}               & \textbf{Test}                                                  \\
+      \hline
+      \texttt{missing\_metadata}    & a required parameter is NaN                                    \\
+      \texttt{clearance}            & ellipse bounding box exceeds $P/2 - 0.01$\,mm                  \\
+      \texttt{eigenbasis\_angle}    & $\theta^\ast$ deviates from $45^\circ$ by more than $10^\circ$ \\
+      \texttt{eigenbasis\_residual} & off-diagonal energy above threshold                            \\
+      \texttt{nonfinite}            & a target came out NaN or inf                                   \\
+      \texttt{no\_slope}            & phase slope not computable from the band                       \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.2cm}
+  \begin{itemize}
+    \item Clearance is a \emph{validity} check, not the manufacturability clearance: it only removes cells whose ellipse physically overflows the footprint.
+    \item Every rejection is counted and reported, so the surviving population is auditable.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Input Features --- Geometry and Material}
+  \small
+  Raw parameters are a poor coordinate system: they do not scale with frequency and do not expose the physics. Every feature is normalised to the design wavelength, so the frequency scaling leaves it invariant.
+  \vspace{0.2cm}
+  \begin{center}
+    \begin{tabular}{lll}
+      \hline
+      \textbf{Feature}               & \textbf{Expression}                              & \textbf{Purpose}               \\
+      \hline
+      \texttt{p\_ratio}              & $P/\lambda_0$                                    & electrical size of the cell    \\
+      \texttt{a\_over\_P}            & $a/P$                                            & normalised ellipse size        \\
+      \texttt{fill\_fraction}        & $\pi a b / P^2$                                  & dielectric loading of the cell \\
+      \texttt{h\_pillar\_electrical} & $(H_{\mathrm{p}}/\lambda_0)\sqrt{\varepsilon_r}$ & electrical pillar height       \\
+      \texttt{h\_base\_electrical}   & $(H_{\mathrm{b}}/\lambda_0)\sqrt{\varepsilon_r}$ & electrical base height         \\
+      \texttt{ratio}                 & $a/b$                                            & geometric elongation           \\
+      \texttt{eps\_r}                & $\varepsilon_r$                                  & resonator $Q$                  \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.1cm}
+  \footnotesize
+  \texttt{a\_over\_P} is kept even though it is closely related to the fill fraction: the phase response is \emph{not monotonic} in $a$, so the network needs that coordinate to locate the resonance.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Input Features --- Effective-Medium Derived}
+  \small
+  The pillar is modelled as an \textbf{elliptical cylinder}. Its depolarisation factors
+  \[
+    N_a = \frac{b}{a+b}, \qquad N_b = \frac{a}{a+b}, \qquad N_z = 0
+  \]
+  enter the anisotropic Maxwell--Garnett rule, with air as host and the printed dielectric as inclusion:
+  \[
+    \varepsilon_{\mathrm{eff},j} =
+    \frac{1 + (\varepsilon_r - 1)\left[N_j + f(1-N_j)\right]}{1 + (\varepsilon_r - 1)\,N_j\,(1-f)},
+    \qquad f = \frac{\pi a b}{P^2}
+  \]
+  \begin{itemize}
+    \item Two axes use $N_a$ and $N_b$ respectively, so $\varepsilon_{\mathrm{eff,major}} \neq \varepsilon_{\mathrm{eff,minor}}$.
+    \item A plain weighted average would give the same value for both, since $f$ is shared --- the anisotropy comes specifically from $N_a \neq N_b$.
+    \item This is an \emph{analogy used to generate features}, not a predictive model: the real cell has a ground plane, a dielectric substrate, and a fill fraction far above the dilute limit.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Band Features}
+  \small
+  The Touchstone export spans $\approx 1$\,GHz around $30$\,GHz. Collapsing that band to one scalar is fragile, because a resonance may or may not fall inside it.
+  \vspace{0.2cm}
+  \begin{center}
+    \begin{tabular}{ll}
+      \hline
+      \textbf{Feature}             & \textbf{Definition}                               \\
+      \hline
+      \texttt{dphi\_df}            & major-axis phase slope at $f_0$, deg/GHz          \\
+      \texttt{band\_spread}        & peak-to-peak phase variation over the band, deg   \\
+      \texttt{resonance\_in\_band} & $1$ if $|S|$ dips below threshold inside the band \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.1cm}
+  \begin{itemize}
+    \item All three are computed for every sample, so any subset can be excluded later without reprocessing.
+    \item \texttt{band\_spread} is the honest wideband measure: it is small when there is no resonance, which is a correct answer rather than a missing one.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Output Targets}
+  \small
+  The model predicts the \textbf{complex} principal reflection coefficients, not the phases:
+  \[
+    \mathbf{y} = \left[\,
+    \mathrm{Re}(R_{\mathrm{major}}),\;
+    \mathrm{Im}(R_{\mathrm{major}}),\;
+    \mathrm{Re}(R_{\mathrm{minor}}),\;
+    \mathrm{Im}(R_{\mathrm{minor}}),\;
+    \dot{\varphi}_{\mathrm{major}}
+    \,\right]
+  \]
+  \begin{itemize}
+    \item Phase must not be regressed directly: it wraps at $360^\circ$, so identical geometries would map to both $0^\circ$ and $360^\circ$ and any regressor would average them toward $180^\circ$ at every wrap. More data makes the model more confidently wrong.
+    \item Complex components are continuous through resonance and bounded by $|R| \le 1$ for a passive structure.
+    \item Everything else is derived afterwards:
+      \[
+        \varphi_{\mathrm{major}} = \angle R_{\mathrm{major}},
+        \qquad
+        \Delta\varphi = \angle\!\left(R_{\mathrm{minor}} \cdot R_{\mathrm{major}}^{*}\right)
+      \]
+    \item $\Delta\varphi$ therefore becomes a derived quantity rather than a second independent target, and it is automatically wrapped to $[0, 360^\circ)$.
+  \end{itemize}
+\end{frame}
+
+\section{CV + Ensemble}
+
+% === 1) MODEL =========================================================
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Surrogate --- Model and Search Space}
+  \small
+  A single MLP with one shared latent representation and \textbf{5 outputs}.
+  \vspace{0.2cm}
+  \begin{itemize}
+    \item \textbf{Outputs}: $\mathrm{Re}/\mathrm{Im}$ of both principal
+      reflection coefficients, plus the major-axis phase slope.
+      \begin{itemize}
+        \item Phase must not be regressed directly --- it wraps at $360^\circ$,
+          so identical geometries map to both $0^\circ$ and $360^\circ$ and the
+          regressor averages them toward $180^\circ$ at every wrap.
+        \item Everything else is derived afterwards:
+          $\varphi = \angle R$, $\Delta\varphi = \angle(R_{\min} R_{\mathrm{maj}}^{*})$.
+      \end{itemize}
+    \item \textbf{Search space} (Optuna, 5 dimensions):
+  \end{itemize}
+  \begin{center}
+    \begin{tabular}{ll}
+      \hline
+      \texttt{n\_layers}     & $5$--$7$                              \\
+      \texttt{width}         & $256$--$1024$, log                    \\
+      \texttt{activation}    & SiLU, GELU                            \\
+      \texttt{lr}            & $5\cdot10^{-5}$--$3\cdot10^{-4}$, log \\
+      \texttt{weight\_decay} & $10^{-5}$--$10^{-2}$, log             \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Surrogate --- Loss and Regularisation}
+  \small
+  \[
+    \mathcal{L} = \underbrace{\mathrm{MSE}_4(\mathbf{R})}_{\text{primary}}
+    \;+\; w_{\mathrm{slope}}\,\mathrm{MSE}(\dot\varphi)
+    \;+\; \lambda_{\mathrm{pass}}\,\overline{\mathrm{relu}\!\left(|R|-1\right)^2}
+  \]
+  \begin{itemize}
+    \item The reflection coefficients are the design quantity and carry the
+      larger weight; the slope is an auxiliary target.
+    \item Passivity is zero whenever $|R| \le 1$, so it cannot distort
+      well-behaved predictions --- it only bites where the model would otherwise
+      predict gain.
+    \item $L_2$ is applied as decoupled weight decay in AdamW, not as a separate
+      loss term.
+    \item \textbf{No dropout} --- the uncertainty comes from the ensemble, which
+      needs each member to be a deterministic function.
+    \item \textbf{No batch norm} --- its running statistics misbehave on inputs
+      far from the training distribution, which is exactly the extrapolation
+      regime here. Inputs and outputs are z-scored instead.
+  \end{itemize}
+\end{frame}
+
+% === 2) DATASET =======================================================
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Dataset --- Grouping and Strata}
+  \small
+  \begin{itemize}
+    \item Tens of thousands of rows, but only a few hundred \emph{geometries}.
+      A geometry is a sweep of $a$ at fixed
+      $(\texttt{P\_ratio}, \varepsilon_r, H_{\mathrm{pillar}},
+        \texttt{ratio})$.
+    \item Rows within a geometry are \textbf{not independent} --- they sample one
+      smooth curve.
+    \item So every split, in CV and in the ensemble, is made at
+      \textbf{geometry level}: all values of $a$ from one geometry go to the same
+      side. This is what prevents leakage.
+    \item \textbf{Strata} are written by hand on the
+      $(\texttt{P\_ratio}, \varepsilon_r)$ cell, pooling adjacent permittivities
+      where a cell carries only a dozen geometries.
+      \begin{itemize}
+        \item Stratification only balances fold composition --- it reduces
+          variance, it does not prevent leakage.
+        \item Height is not stratified: too few groups per stratum. The CV
+          estimate is therefore a \emph{best case with respect to height
+            extrapolation}.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% === 3) CV ============================================================
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Cross-Validation --- $k$-Fold with Optuna}
+  \small
+  \begin{itemize}
+    \item Split the training portion into $k = 5$ grouped, stratified folds.
+      Train on four, score on the fifth; repeat.
+    \item Optuna searches the hyperparameter space, one trial = one full pass
+      over all five folds. A trial receives the mean validation loss.
+    \item \texttt{MedianPruner} abandons a trial whose fold is clearly worse than
+      the median of completed trials at the same step --- most of the cost of a
+      bad configuration is saved.
+    \item \textbf{A separate holdout is reserved and touched once}, only for the
+      final evaluation. Looking at it more than once turns it into a validation
+      set.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Cross-Validation --- Results}
+  \small
+  \begin{itemize}
+      \item Optuna study can run for multiple hours.
+        \begin{itemize}
+          \item Currently settled on network with 6 hidden layers of 446 width.
+          \item Roughly 1~milion parameters.
+					\item GELU activation function.
+        \end{itemize}
+			\item CV spread was around 20~\% of the loss function value -- indicative of low number of geometries.
+  \end{itemize}
+\end{frame}
+
+% === 4) ENSEMBLE ======================================================
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Why and Sampling Options}
+  \small
+  Cross-validation returns \emph{one number for the whole model}. The design
+  loop needs a \emph{per-prediction} uncertainty, which is what the ensemble
+  supplies.
+  \vspace{0.2cm}
+  \begin{itemize}
+    \item $M = 10$ members, predicting with their mean; the spread is the
+      disagreement between them.
+    \item $10$ rather than $5$: the standard deviation from $M$ samples carries a
+      relative error of $1/\sqrt{2(M-1)}$ --- $35\,\%$ at $M=5$, $24\,\%$ at
+      $M=10$.
+  \end{itemize}
+  \vspace{0.2cm}
+  \textbf{Options for the training set of each member:}
+  \begin{center}
+    \begin{tabular}{lll}
+      \hline
+      \textbf{Approach} & \textbf{Per member}     & \textbf{Captures}       \\
+      \hline
+      Reordering        & all geometries          & optimisation noise only \\
+      Subsample         & $80\,\%$, no replace    & + data variability      \\
+      Bootstrap         & $\sim\!63\,\%$, replace & + more data variability \\
+      \hline
+    \end{tabular}
+  \end{center}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Selected Approach}
+  \small
+  \textbf{Subsample: $80\,\%$ of geometries, drawn without replacement.}
+  \vspace{0.2cm}
+  \begin{itemize}
+    \item Bootstrap is the conventional choice, but it drops about $37\,\%$ of
+      geometries per member. With only a few hundred that is a real loss.
+    \item $80\,\%$ keeps most of the data while still giving each member a
+      genuinely different subset.
+    \item Consequence: two members share $64\,\%$ of their geometries, so they
+      are correlated and the spread is an \emph{upper bound} rather than a
+      calibrated error bar.
+    \item \textbf{Resampling unit is the geometry, never the row} --- resampling
+      rows would leave every geometry in every member and the spread would
+      measure optimisation noise only.
+    \item The ensemble has no held-out set, so early stopping is unavailable. It
+      inherits its duration from the CV stopping epochs, scaled by an empirical
+      multiplier.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Reading the Spread Correctly}
+  \small
+  \begin{itemize}
+    \item The error is that of the \emph{mean} of $M$ members. The spread is the
+      disagreement \emph{between} members --- the uncertainty of one member.
+    \item Averaging reduces scatter by $\sqrt{M}$, so the mean sits about
+      $\sigma/\sqrt{10} \approx 0.32\,\sigma$ from the truth. Calibration is
+      therefore computed against $\sigma/\sqrt{M}$.
+    \item \textbf{Circular} standard deviation, not linear: phases wrap, so
+      $+179^\circ$ and $-179^\circ$ differ by $2^\circ$ but the ordinary standard
+      deviation reports $358^\circ$.
+  \end{itemize}
+\end{frame}
+
+% === 5) PERFORMANCE ===================================================
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Performance by Stratum}
+  \begin{center}
+    \includegraphics[width=0.82\textwidth]{../../../simulations/data/statistics/model/plot_error_by_stratum.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \footnotesize
+  MAE, RMS and the two spreads per permittivity cell. The $7.5$ and $7$ cell are
+  markedly harder -- resonance is stronger and also the dataset has them underrepresented.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Performance vs Anisotropy}
+  \begin{center}
+    \includegraphics[width=0.95\textwidth]{../../../simulations/data/statistics/model/plot_error_vs_ratio.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \footnotesize
+  Error and spread against elongation, one line per stratum.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Performance vs Tuning Variable}
+  \begin{center}
+    \includegraphics[width=0.72\textwidth]{../../../simulations/data/statistics/model/plot_phi_vs_a.pdf}
+  \end{center}
+  \vspace{-0.2cm}
+  \footnotesize
+  Absolute phase: MAE, RMS and ensemble spread against $a$. Degradation towards
+  the upper end of the interval is expected --- only the more elongated cells
+  reach large $a$, so the sample count there is a fraction of the low-$a$ region. $\epsilon_r = 7.5$ pollutes results.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Offset and Coverage vs Tuning Variable}
+  \begin{center}
+    \includegraphics[width=0.72\textwidth]{../../../simulations/data/statistics/model/plot_within_tol_vs_a.pdf}
+  \end{center}
+  \vspace{-0.3cm}
+  \footnotesize
+  For the offset, error and spread follow the same trend across the whole range
+  --- which is what makes the spread usable as a relative guide. For the absolute
+  phase they diverge at the largest $a$, consistent with the members disagreeing
+  about \emph{where} the resonance sits rather than about its level.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Ensemble --- Known Limitations}
+  \small
+  \begin{itemize}
+    \item \textbf{The spread does not flag resonance.} All members were trained on
+      the same data, so they agree on the same mistake --- measured
+      $z \approx 2$ and coverage below $95\,\%$ in the hard corner.
+      \begin{itemize}
+        \item At design time the predicted $|R|$ is the usable resonance filter,
+          not the spread.
+      \end{itemize}
+    \item \textbf{The holdout was consulted more than once} when choosing the
+      ensemble multiplier, which makes the reported figures mildly optimistic.
+    \item \textbf{Small per-cell samples}: some cells hold a few dozen geometries,
+      so per-cell figures are indicative rather than precise.
+  \end{itemize}
+\end{frame}
+
+\section{UC Design}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Grid Evaluation}
+  \small
+  \begin{itemize}
+    \item A dense $(\text{ratio}, a)$ grid is evaluated at every printable height,
+      through all ensemble members.
+    \item Height is swept on the print layer grid ($0.1\,$mm), with a limited
+      asymmetric extrapolation beyond the simulated range: $1\,$mm below,
+      $0.5\,$mm above.
+      \begin{itemize}
+        \item Below the range the response is gentle; above it the pillar
+          approaches resonance and turns steep, so less room is
+          granted there.
+      \end{itemize}
+    \item Geometry is filtered before evaluation: the clearance rule for the
+      $45^\circ$-rotated ellipse, and a minimum printable semi-minor axis set by
+      the nozzle.
+		\item In total around 19~milion predictions (across 10 ensemble members) are computed.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Filters}
+  \small
+  Applied cumulatively; each removes points the previous stage left.
+  \vspace{0.15cm}
+  \begin{center}
+    \begin{tabular}{ll}
+      \hline
+      \textbf{Criterion}                              & \textbf{Why}                 \\
+      \hline
+      $|\Delta\varphi - 90^\circ| \le 3^\circ$        & the CP condition itself      \\
+      $\sigma_{\Delta\varphi} \le 2^\circ$            & model uncertainty            \\
+      $S_{\Delta\varphi} \le 3^\circ$                 & printer bias, offset         \\
+      $S_{\varphi} \le 10^\circ$                      & printer bias, phase          \\
+      $|\partial\varphi/\partial a| \le 400^\circ/$mm & resonance guard              \\
+      $|R| \ge 0.95$                                  & loss and residual resonances \\
+      \hline
+    \end{tabular}
+  \end{center}
+  \vspace{0.15cm}
+  \footnotesize
+  The two sensitivity limits differ by design. An offset error degrades the axial
+  ratio, which ruins an LP$\to$CP design; a phase error only shifts the beam and
+  costs gain. $S$ is the predicted change for a measured printer bias, differenced
+  in $(a,b)$ space because the printer produces semi-axes, not aspect ratios.
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Process Sensitivity}
+  \begin{center}
+    \includegraphics[width=0.92\textwidth]{../../../simulations/data/statistics/uc/uc_sensitivity_vs_ratio.pdf}
+  \end{center}
+  \vspace{-0.35cm}
+  \footnotesize
+  Predicted change in the offset and in the phase delay for a
+  $10\,\mu$m bias, against elongation. One line per pillar height.
+  \begin{itemize}
+    \item Sensitivity rises with ratio because $b = a/\text{ratio}$ shrinks: a
+      fixed absolute tolerance is a larger relative change in the minor axis.
+    \item This is the mechanism that makes elongated cells fragile, and it is
+      geometric rather than a model artefact.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Which Ratios Survive}
+  \begin{center}
+    \includegraphics[width=0.88\textwidth]{../../../simulations/data/statistics/uc/uc_ratio_utilisation.pdf}
+  \end{center}
+  \vspace{-0.35cm}
+  \footnotesize
+  Population passing the offset condition, and the fraction surviving every
+  filter, pooled over all heights.
+  \begin{itemize}
+    \item The original dataset reached ratio $2.4$ only.
+    \item Almost every low aspect ratio is ruled out --- below
+      $\text{ratio} \approx 1.8$ the offset never reaches $90^\circ$ at all,
+      which is physically correct: a circle has no anisotropy.
+    \item Yet by hand, $\text{ratio} \approx 1.5$ looked promising. It does not
+      survive the filters, and the reason is the offset condition rather than
+      the model.
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Coverage}
+  \small
+  \begin{itemize}
+    \item For each height, the surviving phases are reduced to
+      \textbf{contiguous intervals}.
+      \begin{itemize}
+        \item A range hides gaps, and a gap in the middle of the cycle leaves an
+          array with missing phases.
+        \item Intervals that straddle $0^\circ$ are merged, so a band spanning the
+          branch cut is reported as one interval rather than two fragments.
+      \end{itemize}
+    \item The achievable band is short. The widest single height covers roughly
+      $250^\circ$ at the tolerance used here.
+    \item Coverage appears in \emph{windows} of height, separated by regions where
+      the major axis has already passed its first resonance over the whole $a$
+      range, so the offset never sweeps through $90^\circ$.
+      \begin{itemize}
+        \item The return at larger $H$ is a higher-order axial mode.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{UC Design --- Covering}
+  \small
+  \begin{itemize}
+    \item The problem is interval covering: find a small set of heights whose
+      intervals tile the required phase range.
+    \item Greedy is optimal for a fixed start; the start is optimised over,
+      because phase is a circle and insisting on coverage beginning at
+      $0^\circ$ would report nothing whenever the band sits elsewhere.
+    \item \textbf{Ranking is coverage first, then height span} --- not height count.
+      \begin{itemize}
+        \item Two heights $0.2\,$mm apart give a nearly flat surface; two heights
+          $5\,$mm apart do not. Counting heights cannot distinguish those, and the
+          count is what the mechanical argument cares least about.
+      \end{itemize}
+    \item At a $10\,\mu$m bias, $360^\circ$ is reached with three heights spanning
+      $2.1\,$mm. At $13\,\mu$m it needs five heights spanning $3.5\,$mm, and one
+      of them falls in a different resonance window.
+  \end{itemize}
+\end{frame}
+
+\section{Conclusion}
+
+\begin{frame}[fragile]
+  \frametitle{Conclusion}
+  \small
+  \begin{itemize}
+    \item \textbf{The structure is quite unstable.}
+      \begin{itemize}
+        \item The feasibility verdict swings between $260^\circ$ and a complete
+          $360^\circ$ for a change in assumed printer bias of only $10\,\mu$m.
+        \item A $13\,\mu$m change also moves the required height set from three
+          elements to five, and from a $2.1\,$mm span to $3.5\,$mm.
+        \item Nothing in the design is robust to that. The analysis is a
+          measurement problem rather than a simulation problem now.
+      \end{itemize}
+    \item The chain is uncharacterised at every step: CAD model, sliced G-code,
+      printed part, effective response. The slicer alone is not 1:1 in size, and
+      the material estimate is not 1:1 in distribution.
+    \item 3D printer software was not designed for this use case --- hard to
+      combat from the design side.
+    \item In addition:
+      \begin{itemize}
+        \item Need to purchase the filament.
+      \end{itemize}
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}[fragile]
+  \frametitle{Conclusion --- What Would Resolve It}
+  \small
+  \begin{itemize}
+		\item \textbf{Compensate in CAD.} Invert the fitted transfer function (print test samples, compare them against design), then
+      re-run the design on the residual. Systematic error becomes random scatter,
+      which averages over the array as $1/\sqrt{N}$.
+			\begin{itemize}
+				\item Already started preparing tool to fine tune selected UC designs in CST using simple coarse-to-fine grid search. A lot of can be reused to later compensate for slicer, 3D printer.
+			\end{itemize}
+    \item \textbf{The Ku-band pivot helps for free.} Absolute errors stay in
+      millimetres while $\lambda_0$ doubles, so the relative precision doubles
+      without changing anything else.
+    \item If FDM cannot hold the tolerance, the same design is realisable by SLA
+      or ceramic printing --- out of scope for this thesis.
+  \end{itemize}
+\end{frame}
+
+
+
+% footfullcite
+
+\end{document}

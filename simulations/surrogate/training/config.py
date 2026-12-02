@@ -180,10 +180,10 @@ STD_FLOOR = 1e-12
 # which is exactly the extrapolation regime that matters here.
 
 SEARCH_SPACE = {
-    "n_layers":     {"type": "int", "low": 4, "high": 7}, # originally started 2 - 5, however it kept capping out
-    "width":        {"type": "int", "low": 128, "high": 1024, "log": True},
-    "activation":   {"type": "categorical", "choices": ["SiLU", "GELU"]}, # originally also had ELU, not a sigle time ELU was chosen
-    "lr":           {"type": "float", "low": 5e-5, "high": 1.5e-4, "log": True},
+    "n_layers":     {"type": "int", "low": 5, "high": 7}, # originally started 2 - 5, however it kept capping out
+    "width":        {"type": "int", "low": 256, "high": 1024, "log": True},
+    "activation":   {"type": "categorical", "choices": ["SiLU", "GELU"]}, # originally also had ELU, not a single time ELU was chosen
+    "lr":           {"type": "float", "low": 5e-5, "high": 3e-4, "log": True},
     "weight_decay": {"type": "float", "low": 1e-5, "high": 1e-2, "log": True},
 }
 
@@ -381,7 +381,7 @@ ENSEMBLE_SEED_STRIDE = 101
 # fold: each fold trains on 80 % of the training portion, the ensemble on all of
 # it, and more data usually shifts the optimum slightly later.
 ENSEMBLE_EPOCH_SELECT = "max"    # "min" | "median" | "max"
-ENSEMBLE_EPOCHS_MULTIPLIER = 1.2
+ENSEMBLE_EPOCHS_MULTIPLIER = 1.4
 
 # Upper bound, so a pathological cross-validation result cannot produce an
 # absurd training run. Also the fallback when cv_best_params.npz carries no
