@@ -26,78 +26,13 @@ heights fixed at: 7.9 9.3 10.5
 
   h (mm)   min bias    median  limit
 ----------------------------------------------------
-    7.90      13.0     15.6  physics=== selection ===
-widest single height : 9.90 mm, 236.8 deg, 1 gap(s)
-minimal set          : 5 height(s) ['6.50', '6.70', '8.60', '9.00', '9.90']
-height span          : 3.40 mm  (largest step 1.90 mm)
-covered              : 360.0 of 360 deg
-coverage             : COMPLETE
-  h=  9.00   150.7 …  187.6  (36.9 deg, 442 points)
-  h=  8.60   184.6 …  201.1  (16.6 deg, 162 points)
-  h=  6.50   196.2 …  231.5  (35.3 deg, 381 points)
-  h=  6.70   232.0 …    8.9  (136.9 deg, 6776 points)
-  h=  9.90   276.2 …  152.9  (236.8 deg, 3388 points)
-
-=== robustness of the selected design ===
-heights fixed at: 6.5 6.7 8.6 9.0 9.9
-
- bias (um)   covered  of target  note
-----------------------------------------------------
-        25     100.0      27.8%  looser than floor
-        20     127.3      35.4%  looser than floor
-        15     303.4      84.3%  looser than floor
-        13     360.0     100.0%  tighter than floor
-        10     360.0     100.0%  tighter than floor
-
-  h (mm)   min bias    median  limit
-----------------------------------------------------
-    6.50      13.8     31.1  printer
-    6.70      14.0     29.4  printer
-    8.60      13.0     13.8  printer
-    9.00      13.0     15.6  printer
-    9.90      13.0     17.2  printer
-
-  floor is 13 um. A min bias at the floor means the
-  interval ends because of the printer; well above it means the slope
-  guard or the magnitude floor ended it, so a better printer buys nothing.
-
-=== phase margin across the covered range (24 bins) ===
-  phase (deg)  best bias  verdict
----------------------------------------------
-    0 -    15      32.7  ok
-   15 -    30      31.6  ok
-   30 -    45      29.8  ok
-   45 -    60      20.0  ok
-   60 -    75      19.1  ok
-   75 -    90      18.3  ok
-   90 -   105      17.7  ok
-  105 -   120      17.3  ok
-  120 -   135      17.4  ok
-  135 -   150      17.3  ok
-  150 -   165      15.2  ok
-  165 -   180      15.4  ok
-  180 -   195      14.8  ok
-  195 -   210      14.5  ok
-  210 -   225      15.4  ok
-  225 -   240      16.7  ok
-  240 -   255      18.7  ok
-  255 -   270      21.1  ok
-  270 -   285      23.8  ok
-  285 -   300      27.0  ok
-  300 -   315      29.7  ok
-  315 -   330      31.8  ok
-  330 -   345      32.8  ok
-  345 -   360      32.9  ok
-
-  holds at the floor            360.0 deg  (100%)
-  needs a smaller bias            0.0 deg  (  0%)
-  needs under half the floor      0.0 deg  (  0%)
-
-  weakest bin   195 -   210 deg at 14.5 um, strongest   345 -   360 deg at 32.9 um.
-  That spread is the headroom per bin, not a failure: coverage is
-  held by the best cell, and the floor is what the design assumed.
+    7.90      13.0     15.6  physics
     9.30      10.0     12.5  printer
    10.50      12.4     19.1  physics
+
+  floor is 10 um. A min bias at the floor means the
+  interval ends because of the printer; well above it means the slope
+  guard or the magnitude floor ended it, so a better printer buys nothing.
 
 === phase margin across the covered range (24 bins) ===
   phase (deg)  best bias  verdict
@@ -132,7 +67,6 @@ heights fixed at: 6.5 6.7 8.6 9.0 9.9
   needs under half the floor      0.0 deg  (  0%)
 
   weakest bin   180 -   195 deg at 12.7 um, strongest   315 -   330 deg at 21.1 um.
-
 
 ================================================
 MAXIMAL ALLOWED BIAS OF 13 um
