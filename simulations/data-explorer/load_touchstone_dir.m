@@ -59,7 +59,10 @@ function cfg = load_touchstone_dir(dirpath, f0)
         if all(isnan([a Hp ratio er Pr]))
             continue; % touchstone file that isn't at all in the result_navigator -> ignore
         else
-            assert(all(~isnan([a Hp ratio er Pr])), 'Missing a values - dataset not fully annotated');
+            if any(isnan([a Hp ratio er Pr]))
+                fprintf('Missing a values at runID=%4d\n', runID);
+                continue;
+            end 
         end
         
         % if any(isnan([a Hp ratio er Pr]))
