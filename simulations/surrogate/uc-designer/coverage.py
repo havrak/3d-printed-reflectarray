@@ -66,8 +66,7 @@ class HeightCoverage:
     n_valid: int = 0
     n_after_dphi: int = 0
     n_after_sigma: int = 0
-    n_after_sens_dphi: int = 0
-    n_after_sens_phi: int = 0
+    n_after_bias_tol: int = 0
     n_after_slope: int = 0
     n_after_mag: int = 0
     # Sanity problems found while extracting intervals; empty when healthy.
@@ -91,8 +90,7 @@ def filter_stages(
     h_index: int,
     tol_dphi: float = config.DPHI_TOL_DEG,
     sigma_max: float = config.SIGMA_DPHI_MAX_DEG,
-    sens_dphi_max: float = config.SENS_DPHI_MAX_DEG,
-    sens_phi_max: float = config.SENS_PHI_MAX_DEG,
+    bias_tol_min: float | None = None,
     slope_max: float = config.SLOPE_MAX_DEG_PER_MM,
     mag_floor: float = config.MAG_FLOOR,
 ) -> dict[str, np.ndarray]:
@@ -104,12 +102,18 @@ def filter_stages(
     removed by model uncertainty would have been usable with more simulations,
     whereas a point removed by printer sensitivity would not.
 
-    The two sensitivity limits are applied separately because their consequences
-    differ. An offset error degrades the axial ratio; a phase error only costs
-    gain. Keeping them apart lets the funnel show which one is binding.
+    The printer constraint is applied as a floor on `bias_tol` — the largest bias
+    the point tolerates — rather than as a ceiling on sensitivity at one assumed
+    bias. Sensitivity is linear in the bias, so the two are equivalent for a
+    fixed bias; the tolerance form is preferred because it is what a measured
+    printer number is compared against, and because it can be re-thresholded
+    without recomputing anything.
     """
     def at(key: str) -> np.ndarray:
         return grid[key][h_index]
+
+    if bias_tol_min is None:
+        bias_tol_min = config.BIAS_TOL_MIN_MM
 
     valid = np.isfinite(at("phi_major"))
 
@@ -119,13 +123,12 @@ def filter_stages(
     # Model uncertainty on the offset.
     sigma_ok = dphi_ok & (at("sigma_dphi") <= sigma_max)
 
-    # Systematic printer sensitivity: hard constraints, applied to the offset
-    # first because that is the tighter of the two.
-    sens_dphi_ok = sigma_ok & (at("sens_dphi") <= sens_dphi_max)
-    sens_phi_ok = sens_dphi_ok & (at("sens_phi") <= sens_phi_max)
+    # Printer tolerance floor. A point survives if it can absorb at least this
+    # much bias before breaching either sensitivity limit.
+    tol_ok = sigma_ok & (at("bias_tol") >= bias_tol_min)
 
     # Resonance guard, from the local phase slope along a.
-    slope_ok = sens_phi_ok & (np.abs(at("slope_da")) <= slope_max)
+    slope_ok = tol_ok & (np.abs(at("slope_da")) <= slope_max)
 
     # Magnitude floor: rejects lossy elements and, independently, resonances
     # that the slope guard may have missed.
@@ -137,8 +140,7 @@ def filter_stages(
         "valid": valid,
         "dphi": dphi_ok,
         "sigma": sigma_ok,
-        "sens_dphi": sens_dphi_ok,
-        "sens_phi": sens_phi_ok,
+        "bias_tol": tol_ok,
         "slope": slope_ok,
         "mag": mag_ok,
     }
@@ -413,8 +415,7 @@ def height_coverage(
         n_valid=int(stages["valid"].sum()),
         n_after_dphi=int(stages["dphi"].sum()),
         n_after_sigma=int(stages["sigma"].sum()),
-        n_after_sens_dphi=int(stages["sens_dphi"].sum()),
-        n_after_sens_phi=int(stages["sens_phi"].sum()),
+        n_after_bias_tol=int(stages["bias_tol"].sum()),
         n_after_slope=int(stages["slope"].sum()),
         n_after_mag=int(stages["mag"].sum()),
     )
@@ -442,8 +443,7 @@ def write_csv(path: Path, coverages: list[HeightCoverage]) -> None:
             "n_valid": cov.n_valid,
             "n_dphi": cov.n_after_dphi,
             "n_sigma": cov.n_after_sigma,
-            "n_sens_dphi": cov.n_after_sens_dphi,
-            "n_sens_phi": cov.n_after_sens_phi,
+            "n_bias_tol": cov.n_after_bias_tol,
             "n_slope": cov.n_after_slope,
             "n_mag": cov.n_after_mag,
         }
@@ -486,12 +486,12 @@ def report(coverages: list[HeightCoverage]) -> None:
     """
     print("\n=== per-height survival by filter stage ===")
     print(f"{'h (mm)':>7} {'grid':>8} {'dphi':>8} {'sigma':>8} "
-          f"{'sensD':>8} {'sensP':>8} {'slope':>8} {'mag':>8} {'iv':>4}")
-    print("-" * 76)
+          f"{'btol':>8} {'slope':>8} {'mag':>8} {'iv':>4}")
+    print("-" * 68)
     for cov in coverages:
         print(f"{cov.h_mm:7.2f} {cov.n_valid:8d} {cov.n_after_dphi:8d} "
-              f"{cov.n_after_sigma:8d} {cov.n_after_sens_dphi:8d} "
-              f"{cov.n_after_sens_phi:8d} {cov.n_after_slope:8d} "
+              f"{cov.n_after_sigma:8d} {cov.n_after_bias_tol:8d} "
+              f"{cov.n_after_slope:8d} "
               f"{cov.n_after_mag:8d} {cov.n_intervals:4d}")
 
     print(f"\n{'h (mm)':>8} {'n_iv':>5} {'total':>7}  intervals")
@@ -528,8 +528,8 @@ def report_funnel(coverages: list[HeightCoverage]) -> None:
         (f"|dphi-{config.DPHI_TARGET:.0f}| <= {config.DPHI_TOL_DEG:.1f}",
          total("n_after_dphi")),
         (f"sigma <= {config.SIGMA_DPHI_MAX_DEG:.1f}", total("n_after_sigma")),
-        (f"sens_dphi <= {config.SENS_DPHI_MAX_DEG:.1f}", total("n_after_sens_dphi")),
-        (f"sens_phi <= {config.SENS_PHI_MAX_DEG:.1f}", total("n_after_sens_phi")),
+        (f"bias_tol >= {config.BIAS_TOL_MIN_MM * 1000:.0f} um",
+         total("n_after_bias_tol")),
         (f"|slope| <= {config.SLOPE_MAX_DEG_PER_MM:.0f}", total("n_after_slope")),
         (f"|R| >= {config.MAG_FLOOR:.2f}", total("n_after_mag")),
     ]
@@ -559,7 +559,7 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = args.dir.resolve()
     grid = load_grid(run_dir)
 
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("error: sensitivities missing; run sensitivity.py first")
         return 1
 

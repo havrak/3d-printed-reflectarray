@@ -46,14 +46,20 @@ class Candidate:
     ratio: float
     dphi: float
     sigma_dphi: float
-    sens_dphi: float
+    bias_tol_mm: float
     sens_phi: float
     mag_major: float
     mag_minor: float
 
     def rank_key(self) -> tuple:
-        """Lexicographic preference: lower uncertainty, then sensitivity."""
-        return (self.sigma_dphi, self.sens_dphi, self.sens_phi, -self.mag_major)
+        """
+        Lexicographic preference: lower uncertainty, then more printer tolerance.
+
+        `bias_tol_mm` is negated because more tolerance is better, and the
+        comparison minimises.
+        """
+        return (self.sigma_dphi, -self.bias_tol_mm, self.sens_phi,
+                -self.mag_major)
 
 
 @dataclass
@@ -99,7 +105,7 @@ def candidates_at_height(
     phi = take("phi_major")
     dphi = take("dphi")
     sigma = take("sigma_dphi")
-    sens = take("sens_dphi")
+    sens = take("bias_tol")
     sens_phi = take("sens_phi")
     mag_major = take("mag_major")
     mag_minor = take("mag_minor")
@@ -113,7 +119,7 @@ def candidates_at_height(
             ratio=float(R[mask][i]),
             dphi=float(dphi[i]),
             sigma_dphi=float(sigma[i]),
-            sens_dphi=float(sens[i]),
+            bias_tol_mm=float(sens[i]),
             sens_phi=float(sens_phi[i]),
             mag_major=float(mag_major[i]),
             mag_minor=float(mag_minor[i]),
@@ -189,7 +195,7 @@ def write_csv(path: Path, rows: list[LookupRow]) -> None:
         writer.writerow([
             "phi_target_deg", "found", "h_mm", "a_mm", "b_mm", "ratio",
             "phi_actual_deg", "dphi_deg", "sigma_dphi_deg",
-            "sens_dphi_deg", "sens_phi_deg",
+            "bias_tol_um", "sens_phi_deg",
             "mag_major", "mag_minor", "n_candidates",
         ])
         for row in rows:
@@ -204,7 +210,7 @@ def write_csv(path: Path, rows: list[LookupRow]) -> None:
                 f"{row.phi_target:.1f}", 1, f"{row.h_mm:.2f}",
                 f"{c.a_mm:.4f}", f"{c.b_mm:.4f}", f"{c.ratio:.4f}",
                 f"{c.phi:.2f}", f"{c.dphi:.2f}", f"{c.sigma_dphi:.3f}",
-                f"{c.sens_dphi:.3f}", f"{c.sens_phi:.3f}",
+                f"{c.bias_tol_mm * 1000:.1f}", f"{c.sens_phi:.3f}",
                 f"{c.mag_major:.4f}", f"{c.mag_minor:.4f}",
                 row.n_candidates,
             ])
@@ -223,12 +229,13 @@ def report(rows: list[LookupRow]) -> None:
         return
 
     sigma = np.array([r.candidate.sigma_dphi for r in found])
-    sens = np.array([r.candidate.sens_dphi for r in found])
+    bias_tol = np.array([r.candidate.bias_tol_mm for r in found])
     sens_phi = np.array([r.candidate.sens_phi for r in found])
     multi = np.array([r.n_candidates for r in found])
 
     print(f"sigma_dphi   : median {np.median(sigma):.2f}  max {sigma.max():.2f} deg")
-    print(f"sens_dphi    : median {np.median(sens):.2f}  max {sens.max():.2f} deg")
+    print(f"bias_tol     : median {np.median(bias_tol) * 1000:.1f}  "
+          f"min {bias_tol.min() * 1000:.1f} um")
     print(f"sens_phi     : median {np.median(sens_phi):.2f}  max {sens_phi.max():.2f} deg")
     print(f"candidates   : median {np.median(multi):.0f}  min {multi.min():.0f}")
 
@@ -266,7 +273,7 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = args.dir.resolve()
     grid = load_grid(run_dir)
 
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("error: sensitivities missing; run sensitivity.py first")
         return 1
 

@@ -98,7 +98,7 @@ def plot_coverage(rows: list[dict], out_path: Path) -> None:
 
     ax.set_yticks(range(len(heights)))
     ax.set_yticklabels([f"{h:.1f}" for h in heights], fontsize=7)
-    ax.set_xlim(0, 360)
+    ax.set_xlim(left=0)
     ax.set_xlabel("achievable phase (deg)")
     ax.set_ylabel("pillar height (mm)")
     ax.set_title("Phase coverage per height")
@@ -133,7 +133,7 @@ def plot_sensitivity(grid: dict, out_path: Path) -> None:
     sens_dphi and sens_phi. If the offset is much flatter than the phase, a steep
     phase region costs gain but preserves polarisation, and can be used.
     """
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("  note: no sensitivities; skipping uc_sensitivity.pdf")
         return
     plt = _plt()
@@ -143,37 +143,48 @@ def plot_sensitivity(grid: dict, out_path: Path) -> None:
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4), sharex=True)
 
-    for key, ax, label, limit in (
-        ("sens_dphi", axes[0], "offset sensitivity (deg)",
-         config.SENS_DPHI_MAX_DEG),
-        ("sens_phi", axes[1], "phase sensitivity (deg)",
-         config.SENS_PHI_MAX_DEG),
-    ):
-        field = grid[key]
-        for i in range(0, len(h_values), max(1, len(h_values) // 8)):
-            row = field[i]
-            # A row can be entirely NaN where the whole ratio range is invalid
-            # geometry; nanmedian would warn and produce NaN, which is harmless
-            # but noisy. Skip those rows instead.
-            if not np.any(np.isfinite(row)):
-                continue
-            profile = np.nanmedian(row, axis=1)
-            ax.plot(a_values, profile, lw=1, alpha=0.8,
-                    label=f"H={h_values[i]:.1f}")
+    # Offset tolerance in um, which reads directly against a measured printer
+    # number. Larger is better, so the floor is a lower bound rather than a
+    # ceiling.
+    field = grid["bias_tol"] * 1000.0
+    for i in range(0, len(h_values), max(1, len(h_values) // 8)):
+        row = field[i]
+        if not np.any(np.isfinite(row)):
+            continue
+        profile = np.nanmedian(row, axis=1)
+        axes[0].plot(a_values, profile, lw=1, alpha=0.8,
+                     label=f"H={h_values[i]:.1f}")
 
-        ax.axhline(limit, ls="--", c="r", lw=1.2, label=f"limit {limit:.0f}")
-        ax.set_xlabel("a (mm)")
-        ax.set_ylabel(label)
-        ax.grid(alpha=0.3)
-        ax.set_ylim(bottom=0, top=10)
-        ax.legend(fontsize=6, ncol=2)
+    axes[0].axhline(config.BIAS_TOL_MIN_MM * 1000, ls="--", c="r", lw=1.2,
+                    label=f"floor {config.BIAS_TOL_MIN_MM * 1000:.0f} um")
+    axes[0].set_yscale("log")
+    axes[0].set_xlabel("a (mm)")
+    axes[0].set_ylabel("tolerated bias (um)")
+    axes[0].set_title("Printer tolerance absorbed (higher is better)")
+    axes[0].grid(alpha=0.3)
+    axes[0].legend(fontsize=6, ncol=2)
 
-    axes[0].set_title("Offset sensitivity (breaks polarisation)")
-    axes[1].set_title("Phase sensitivity (costs gain only)")
+    field = grid["sens_phi"]
+    for i in range(0, len(h_values), max(1, len(h_values) // 8)):
+        row = field[i]
+        if not np.any(np.isfinite(row)):
+            continue
+        profile = np.nanmedian(row, axis=1)
+        axes[1].plot(a_values, profile, lw=1, alpha=0.8,
+                     label=f"H={h_values[i]:.1f}")
+
+    axes[1].axhline(config.SENS_PHI_MAX_DEG, ls="--", c="r", lw=1.2,
+                    label=f"limit {config.SENS_PHI_MAX_DEG:.0f}")
+    axes[1].set_xlabel("a (mm)")
+    axes[1].set_ylabel("phase sensitivity (deg)")
+    axes[1].set_title("Phase sensitivity at the assumed bias")
+    axes[1].grid(alpha=0.3)
+    axes[1].set_ylim(bottom=0, top=10)
+    axes[1].legend(fontsize=6, ncol=2)
 
     fig.suptitle(
-        f"Process sensitivity along the tuning variable   "
-        f"(bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
+        f"Process tolerance along the tuning variable   "
+        f"(assumed bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
         fontsize=10,
     )
 
@@ -204,7 +215,7 @@ def plot_uncertainty(grid: dict, out_path: Path) -> None:
 
     for ax, key, title in (
         (axes[0], "sigma_dphi", f"σ(Δφ) at H={h_values[i]:.1f} mm (deg)"),
-        (axes[1], "sens_dphi", f"systematic offset sens at H={h_values[i]:.1f} mm (deg)"),
+        (axes[1], "bias_tol", f"tolerated bias at H={h_values[i]:.1f} mm (mm)"),
     ):
         field = grid[key][i].T   # transpose so ratio is on y
         im = ax.imshow(
@@ -244,7 +255,7 @@ def plot_lookup(rows: list[dict], out_path: Path) -> None:
 
     phi = np.array([r["phi_target_deg"] for r in found])
     sigma = np.array([r["sigma_dphi_deg"] for r in found])
-    sens = np.array([r["sens_dphi_deg"] for r in found])
+    sens = np.array([r["bias_tol_um"] for r in found])
     ncand = np.array([r["n_candidates"] for r in found])
 
     fig, axes = plt.subplots(3, 1, figsize=(9, 7), sharex=True)
@@ -255,7 +266,7 @@ def plot_lookup(rows: list[dict], out_path: Path) -> None:
 
     axes[1].plot(phi, sens, ".", ms=3, color="tab:orange")
     axes[1].set_ylabel("offset sens (deg)")
-    axes[1].axhline(config.SENS_DPHI_MAX_DEG, ls="--", c="r", lw=1)
+    axes[1].axhline(config.BIAS_TOL_MIN_MM * 1000, ls="--", c="r", lw=1)
 
     axes[2].plot(phi, ncand, ".", ms=3, color="tab:green")
     axes[2].set_ylabel("candidates per phase")
@@ -291,7 +302,7 @@ def plot_sensitivity_vs_ratio(grid: dict, out_path: Path) -> None:
     """
     plt = _plt()
 
-    reduced = reduce_over_ratio(grid, ("sens_dphi", "sens_phi"))
+    reduced = reduce_over_ratio(grid, ("bias_tol", "sens_phi"))
     ratio_values = grid["ratio_values"]
     h_values = grid["h_values"]
 
@@ -302,14 +313,15 @@ def plot_sensitivity_vs_ratio(grid: dict, out_path: Path) -> None:
 
     for i in range(0, len(h_values), step):
         label = f"H={h_values[i]:.1f}"
-        axes[0].plot(ratio_values, reduced["sens_dphi"][i], lw=1, alpha=0.8,
-                     label=label)
+        axes[0].plot(ratio_values, reduced["bias_tol"][i] * 1000.0, lw=1,
+                     alpha=0.8, label=label)
         axes[1].plot(ratio_values, reduced["sens_phi"][i], lw=1, alpha=0.8)
 
-    axes[0].axhline(config.SENS_DPHI_MAX_DEG, ls="--", c="r", lw=1.2,
-                    label=f"limit {config.SENS_DPHI_MAX_DEG:.1f}")
-    axes[0].set_ylabel("offset sensitivity (deg)")
-    axes[0].set_title("Offset sensitivity vs ratio\n(breaks polarisation)")
+    axes[0].axhline(config.BIAS_TOL_MIN_MM * 1000, ls="--", c="r", lw=1.2,
+                    label=f"floor {config.BIAS_TOL_MIN_MM * 1000:.0f} um")
+    axes[0].set_ylabel("tolerated bias (um)")
+    axes[0].set_title("Printer tolerance vs ratio\n(higher is better)")
+    axes[0].set_yscale("log")
     axes[0].legend(fontsize=6, ncol=2)
 
     axes[1].axhline(config.SENS_PHI_MAX_DEG, ls="--", c="r", lw=1.2,
@@ -464,7 +476,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"run dir  : {run_dir}")
     print(f"out dir  : {out_dir}")
 
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("error: sensitivities missing; run sensitivity.py first")
         return 1
 

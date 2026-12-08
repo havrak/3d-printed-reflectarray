@@ -128,7 +128,7 @@ def plot_sensitivity_vs_ratio(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    reduced = reduce_over_ratio(grid, ("sens_dphi", "sens_phi"))
+    reduced = reduce_over_ratio(grid, ("bias_tol", "sens_phi"))
     ratio_values = grid["ratio_values"]
     h_values = grid["h_values"]
 
@@ -139,14 +139,14 @@ def plot_sensitivity_vs_ratio(
 
     for i in range(0, len(h_values), step):
         label = f"H={h_values[i]:.1f}"
-        axes[0].plot(ratio_values, reduced["sens_dphi"][i], lw=1, alpha=0.8,
-                     label=label)
+        axes[0].plot(ratio_values, reduced["bias_tol"][i] * 1000.0, lw=1,
+                     alpha=0.8, label=label)
         axes[1].plot(ratio_values, reduced["sens_phi"][i], lw=1, alpha=0.8)
 
-    axes[0].axhline(config.SENS_DPHI_MAX_DEG, ls="--", c="r", lw=1.2,
-                    label=f"limit {config.SENS_DPHI_MAX_DEG:.1f}")
-    axes[0].set_ylabel("offset sensitivity (deg)")
-    axes[0].set_title("Offset sensitivity vs ratio\n(breaks polarisation)")
+    axes[0].axhline(config.BIAS_TOL_MIN_MM * 1000, ls="--", c="r", lw=1.2,
+                    label=f"floor {config.BIAS_TOL_MIN_MM * 1000:.0f} um")
+    axes[0].set_ylabel("tolerated bias (um)")
+    axes[0].set_title("Printer tolerance vs ratio\n(higher is better)")
     axes[0].legend(fontsize=6, ncol=2)
 
     axes[1].axhline(config.SENS_PHI_MAX_DEG, ls="--", c="r", lw=1.2,
@@ -249,7 +249,7 @@ def main(argv: list[str] | None = None) -> int:
     run_dir = args.dir.resolve()
     grid = load_grid(run_dir)
 
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("error: sensitivities missing; run sensitivity.py first")
         return 1
 

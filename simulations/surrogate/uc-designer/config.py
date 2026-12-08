@@ -106,7 +106,7 @@ B_MIN_MM = 0.30
 # Clearance between the rotated ellipse's bounding box and the cell edge, mm.
 # Must match or be bigger than the value used when the dataset was built,
 # so that the grid excludes the same geometries the model never saw.
-CLEARANCE_MM = 0.01
+CLEARANCE_MM = 0.075 # 0.15~mm at 15 GHz, 0.2 mm would be safer
 
 # Cell footprint as a fraction of lambda0. Fixed by the design decision to use
 # the smaller cell; must match the dataset.
@@ -159,6 +159,18 @@ SENS_DPHI_MAX_DEG = 3.0
 # error costs aperture efficiency rather than polarisation purity.
 SENS_PHI_MAX_DEG = 10.0
 
+# Minimum printer tolerance a grid point must sustain, mm.
+#
+# Sensitivity is linear in the bias, so a run at one assumed bias carries no
+# information a run at another would add: the useful quantity is the inverse,
+# how much error a point can absorb before it breaches either limit above. This
+# floor is what the coverage filter compares against, and it is the number a
+# measured printer calibration should be checked against.
+#
+# Raise it to see what a better printer would buy; lower it to see what the
+# design can do with the printer you have.
+BIAS_TOL_MIN_MM = 0.010
+
 # Reflection magnitude floor, linear. Below this the element is too lossy to be
 # worth using, and a magnitude notch is also the signature of a resonance.
 MAG_FLOOR = 0.95
@@ -187,12 +199,6 @@ SLOPE_MAX_DEG_PER_MM = 400.0
 
 DELTA_A_BIAS_MM = 0.01
 DELTA_B_BIAS_MM = 0.01
-
-DELTA_A_RANDOM_MM = 0.01
-DELTA_B_RANDOM_MM = 0.01
-
-# Number of Monte Carlo draws for the yield estimate per grid point.
-YIELD_SAMPLES = 0
 
 
 # --------------------------------------------------------------------------- #
