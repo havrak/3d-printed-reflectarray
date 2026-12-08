@@ -36,7 +36,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import config
-from coverage import HeightCoverage, Interval, all_coverages
+from coverage import HeightCoverage, Interval, all_coverages, filter_stages
 
 
 # --------------------------------------------------------------------------- #
@@ -141,8 +141,6 @@ def _sensitivity_of(
     whole intervals by how much printer error they absorb, so among equally
     compact solutions the more robust one wins.
     """
-    from coverage import filter_stages
-
     stages = filter_stages(grid, h_index)
     tol = grid["bias_tol"][h_index][stages["mag"]]
     finite = tol[np.isfinite(tol)]
@@ -470,22 +468,41 @@ def union_coverage(
 
 def per_height_bias(
     grid: dict[str, np.ndarray],
-    heights: list[float],
+    coverages: list[HeightCoverage],
 ) -> list[tuple[float, float, float]]:
     """
-    Bias requirement of each selected height: (h, min_bias_tol, median_bias_tol).
+    Bias slack of each selected height: (h, min_bias_tol, median_bias_tol), in mm.
 
-    The MINIMUM over the height's surviving points is the binding number: an
-    interval is only as robust as its weakest point, because every element in the
-    band has to be printable.
+    Only points INSIDE the height's surviving intervals are considered, so the
+    numbers describe the band the design actually uses rather than stray survivors
+    elsewhere in the grid.
 
-    Reported in mm.
+    Every such point already clears the floor — that is what put it in an interval
+    — so the interesting quantity is the slack above it. A height whose minimum
+    sits on the floor is PRINTER-LIMITED: it would deliver more phase range if the
+    printer were better. A height whose minimum sits well above the floor is
+    limited by the physics instead (the slope guard or the magnitude floor ended
+    the interval), so improving the printer would buy nothing there.
     """
     out = []
-    for h in heights:
-        idx = int(np.argmin(np.abs(grid["h_values"] - h)))
+    for cov in coverages:
+        idx = int(np.argmin(np.abs(grid["h_values"] - cov.h_mm)))
         stages = filter_stages(grid, idx)
-        tol = grid["bias_tol"][idx][stages["mag"]]
+        phi_all = grid["phi_major"][idx]
+        tol_all = grid["bias_tol"][idx]
+
+        # Collect the point indices belonging to any of this height's intervals.
+        member = np.zeros(phi_all.shape, dtype=bool)
+        finite_phi = np.isfinite(phi_all)
+        phi = np.remainder(phi_all, 360.0)
+        for iv in cov.intervals:
+            # Wrapping intervals already read continuously (phi_lo…phi_hi), so
+            # only the samples need lifting past the cut.
+            lo, hi = iv.phi_lo, iv.phi_hi
+            lifted = phi + np.where(phi < lo, 360.0, 0.0)
+            member |= finite_phi & (lifted >= lo) & (lifted <= hi)
+
+        tol = tol_all[member & stages["mag"]]
         finite = tol[np.isfinite(tol)]
         if finite.size:
             out.append((float(grid["h_values"][idx]),
@@ -495,11 +512,121 @@ def per_height_bias(
     return out
 
 
+def phase_margins(
+    grid: dict[str, np.ndarray],
+    coverages: list[HeightCoverage],
+    floor_mm: float,
+    n_bins: int = 12,
+) -> None:
+    """
+    Report how much bias each part of the covered phase range can absorb.
+
+    `per_height_bias` gives one number per height: it says whether a height is
+    usable but not WHICH part of the phase range is fragile. Here the points that
+    pass the PHYSICS filters are assigned to the intervals each height covers, and
+    each bin takes the maximum over all selected heights:
+
+        ok        some cell covers this bin while absorbing at least the floor
+        marginal  the best cell in the bin needs a smaller bias than the floor
+        fail      the best cell in the bin needs under half the floor
+
+    The MAXIMUM, not the minimum, is the right aggregate. A reflectarray picks the
+    cell that realises each required phase, so a bin is covered as long as ONE
+    selected height delivers it; the design does not depend on every cell in the
+    bin. Taking the minimum would report the interval edge — which is fragile by
+    construction, since the last surviving point is the one the filters cut — and
+    would call every covered interval fragile.
+
+    Points are masked by the `sigma` stage, i.e. before the tolerance floor. The
+    stages are cumulative, so masking by `mag` would admit only points that
+    already absorb the floor, and the maximum could never fall below it.
+
+    Bins are laid inside the covered intervals rather than over the full circle,
+    so the table does not waste rows on phase the design never claimed. A
+    branch-cut interval already reads continuously (`phi_lo`…`phi_hi`, with
+    `phi_hi` past 360), so it is not split by the cut.
+    """
+    width = 360.0 / n_bins
+    best: dict[int, float] = {}
+
+    for cov in coverages:
+        idx = int(np.argmin(np.abs(grid["h_values"] - cov.h_mm)))
+        stages = filter_stages(grid, idx)
+        keep_stage = stages["sigma"]
+        phi = grid["phi_major"][idx][keep_stage]
+        tol = grid["bias_tol"][idx][keep_stage]
+        keep = np.isfinite(phi) & np.isfinite(tol)
+        phi, tol = np.remainder(phi[keep], 360.0), tol[keep]
+
+        for iv in cov.intervals:
+            # For a wrapping interval `phi_lo`/`phi_hi` are already continuous
+            # (e.g. 340…380), so the span needs no adjustment — only the phase
+            # samples have to be lifted past the cut before testing membership.
+            lo, hi = iv.phi_lo, iv.phi_hi
+            unwrapped = phi + np.where(phi < lo, 360.0, 0.0)
+            in_span = (unwrapped >= lo) & (unwrapped <= hi)
+            if not in_span.any():
+                continue
+            p, t = unwrapped[in_span], tol[in_span]
+            b = np.floor(np.remainder(p, 360.0) / width).astype(int) % n_bins
+            for k in np.unique(b):
+                tk = float(t[b == k].max())
+                if k not in best or tk > best[k]:
+                    best[k] = tk
+
+    if not best:
+        print("\nno surviving points to bin")
+        return
+
+    print(f"\n=== phase margin across the covered range ({n_bins} bins) ===")
+    print(f"{'phase (deg)':>13} {'best bias':>10}  verdict")
+    print("-" * 45)
+
+    counts = {"ok": 0, "marginal": 0, "fail": 0}
+    for b in range(n_bins):
+        lo, hi = b * width, (b + 1) * width
+        t = best.get(b)
+        if t is None:
+            print(f"{lo:5.0f} - {hi:5.0f} {'-':>10}  not covered")
+            continue
+        if t >= floor_mm:
+            verdict = "ok"
+        elif t >= 0.5 * floor_mm:
+            verdict = "marginal"
+        else:
+            verdict = "fail"
+        counts[verdict] += 1
+        print(f"{lo:5.0f} - {hi:5.0f} {t * 1000:9.1f}  {verdict}")
+
+    print()
+    for label, key in (("holds at the floor", "ok"),
+                       ("needs a smaller bias", "marginal"),
+                       ("needs under half the floor", "fail")):
+        n = counts[key]
+        print(f"  {label:<28} {n * width:6.1f} deg  "
+              f"({100.0 * n / n_bins:3.0f}%)")
+
+    # Inside a covered interval the best point normally clears the floor, so the
+    # verdict alone is close to tautological. The headroom is what carries
+    # information: it is how far the printer could degrade before this bin is lost.
+    covered_bins = {k: v for k, v in best.items()}
+    if covered_bins:
+        weak = min(covered_bins, key=covered_bins.get)
+        strong = max(covered_bins, key=covered_bins.get)
+        print(f"\n  weakest bin {weak * width:5.0f} - {(weak + 1) * width:5.0f} deg"
+              f" at {covered_bins[weak] * 1000:.1f} um, "
+              f"strongest {strong * width:5.0f} - {(strong + 1) * width:5.0f} deg"
+              f" at {covered_bins[strong] * 1000:.1f} um.")
+        print("  That spread is the headroom per bin, not a failure: coverage is")
+        print("  held by the best cell, and the floor is what the design assumed.")
+
+
 def coverage_robustness(
     grid: dict[str, np.ndarray],
     selection: Selection,
     biases_um: list[float],
     range_deg: float,
+    n_bins: int = 12,
 ) -> None:
     """
     How much of the SELECTED coverage survives at each printer tolerance.
@@ -550,15 +677,29 @@ def coverage_robustness(
     finally:
         config.BIAS_TOL_MIN_MM = original
 
-    # Per-height requirement, which shows where the fragility sits.
-    print(f"\n{'h (mm)':>8} {'min bias':>10} {'median':>9}  requirement")
-    print("-" * 48)
-    for h, lo, med in per_height_bias(grid, selection.heights):
-        need = "ok" if lo >= floor_um * 1e-3 else "BELOW FLOOR"
-        print(f"{h:8.2f} {lo * 1000:9.1f} {med * 1000:8.1f}  {need} um")
+    # The tolerance is restored to the floor here, so recomputing the intervals
+    # gives exactly the coverage the selection was built from.
+    floor_covs = [c for c in all_coverages(grid)
+                  if any(abs(c.h_mm - h) < 1e-6 for h in selection.heights)]
 
-    print(f"\n  floor is {floor_um:.0f} um; a height whose min bias is below it")
-    print("  loses points that the current selection is counting on.")
+    # Per-height slack, which shows whether the printer or the physics is the
+    # limit at each height.
+    print(f"\n{'h (mm)':>8} {'min bias':>10} {'median':>9}  limit")
+    print("-" * 52)
+    for h, lo, med in per_height_bias(grid, floor_covs):
+        if not np.isfinite(lo):
+            print(f"{h:8.2f} {'-':>10} {'-':>9}  no points")
+            continue
+        # Every point here already clears the floor, so a minimum at the floor
+        # means the printer is what ends the interval.
+        limit = "printer" if lo <= floor_um * 1e-3 * 1.1 else "physics"
+        print(f"{h:8.2f} {lo * 1000:9.1f} {med * 1000:8.1f}  {limit}")
+
+    print(f"\n  floor is {floor_um:.0f} um. A min bias at the floor means the")
+    print("  interval ends because of the printer; well above it means the slope")
+    print("  guard or the magnitude floor ended it, so a better printer buys nothing.")
+
+    phase_margins(grid, floor_covs, floor_um * 1e-3, n_bins)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -590,6 +731,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--robustness", type=float, nargs="*", default=None,
                         metavar="UM",
                         help="freeze the selection and test it at these tolerances")
+    parser.add_argument("--bins", type=int, default=12, metavar="N",
+                        help="number of phase bins in the margin table")
     args = parser.parse_args(argv)
 
     run_dir = args.dir.resolve()
@@ -627,7 +770,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.robustness:
         coverage_robustness(
-            grid, selection, sorted(args.robustness, reverse=True), args.range_deg,
+            grid, selection, sorted(args.robustness, reverse=True),
+            args.range_deg, args.bins,
         )
 
     write_csv(run_dir / config.SELECTION_FILENAME, [selection])
