@@ -1,0 +1,3 @@
+[submodule "simulations/surrogate/cst-optimizer/lib/CST-Sweep-Runner"]
+	path = simulations/surrogate/cst-optimizer/lib/CST-Sweep-Runner
+	url = git@github.com:havrak/CST-Sweep-Runner.git
