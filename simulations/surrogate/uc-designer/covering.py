@@ -135,17 +135,19 @@ def _sensitivity_of(
     h_index: int,
 ) -> float:
     """
-    Mean systematic sensitivity over the points that survived the filters.
+    Mean tolerated bias over the points that survived the filters, mm.
 
-    Used only as a tie-break, so a mean is adequate: it ranks whole intervals by
-    how fragile they are, without needing to align them to a phase grid.
+    Used only as a tie-break, so a mean is adequate. Higher is better: it ranks
+    whole intervals by how much printer error they absorb, so among equally
+    compact solutions the more robust one wins.
     """
     from coverage import filter_stages
 
     stages = filter_stages(grid, h_index)
-    sens = grid["sens_dphi"][h_index][stages["mag"]]
-    finite = sens[np.isfinite(sens)]
-    return float(finite.mean()) if finite.size else float("inf")
+    tol = grid["bias_tol"][h_index][stages["mag"]]
+    finite = tol[np.isfinite(tol)]
+    # Negated so the ranking code, which maximises, prefers the LARGER tolerance.
+    return -float(finite.mean()) if finite.size else float("inf")
 
 
 def _greedy_from(
@@ -395,6 +397,170 @@ def report(selection: Selection, single: Selection | None,
               f"({iv.width:.1f} deg, {iv.n_points} points)")
 
 
+def bias_sweep(
+    grid: dict[str, np.ndarray],
+    biases_um: list[float],
+    range_deg: float,
+) -> None:
+    """
+    Coverage achievable at each printer tolerance.
+
+    This is the question the design actually needs answered. A single run says
+    "at 10 um you get 360 degrees in three heights"; this says how that degrades
+    as the printer gets worse, and therefore what tolerance the build has to meet.
+
+    Each bias is evaluated by re-thresholding `bias_tol`, which is stored once.
+    No sensitivities are recomputed, because sensitivity is linear in the bias —
+    only the comparison against the floor changes.
+    """
+    print("\n=== coverage versus printer tolerance ===")
+    print(f"{'bias (um)':>10} {'heights':>8} {'covered':>9} {'span':>7}  set")
+    print("-" * 76)
+
+    original = config.BIAS_TOL_MIN_MM
+    try:
+        for bias_um in biases_um:
+            config.BIAS_TOL_MIN_MM = bias_um * 1e-3
+
+            coverages = all_coverages(grid)
+            sel = greedy_cover(coverages, grid, (0.0, range_deg))
+            heights = " ".join(f"{h:.1f}" for h in sel.heights)
+
+            print(f"{bias_um:10.0f} {sel.n_heights:8d} {sel.covered:9.1f} "
+                  f"{sel.height_span:7.2f}  {heights}")
+    finally:
+        config.BIAS_TOL_MIN_MM = original
+    print()
+
+
+def union_coverage(
+    coverages: list[HeightCoverage],
+    target: float = config.PHASE_RANGE_DEG,
+) -> tuple[float, list[tuple[float, float]]]:
+    """
+    Total phase covered by the union of the given heights' intervals.
+
+    Intervals are placed on the circle, so each is added at three offsets before
+    merging. Without that, a band spanning the branch cut would count as two
+    fragments and the union would understate the coverage.
+
+    Returns (covered degrees, merged spans clipped to the first cycle).
+    """
+    spans: list[tuple[float, float]] = []
+    for cov in coverages:
+        for iv in cov.intervals:
+            for shift in (-360.0, 0.0, 360.0):
+                spans.append((iv.phi_lo + shift, iv.phi_hi + shift))
+
+    merged = merge_intervals(spans)
+    if not merged:
+        return 0.0, []
+
+    # Clip to the first cycle so the total is a coverage figure rather than a
+    # count inflated by the three offsets.
+    clipped = []
+    for lo, hi in merged:
+        lo_c, hi_c = max(lo, 0.0), min(hi, 360.0)
+        if hi_c > lo_c:
+            clipped.append((lo_c, hi_c))
+
+    covered = min(sum(hi - lo for lo, hi in clipped), target)
+    return covered, clipped
+
+
+def per_height_bias(
+    grid: dict[str, np.ndarray],
+    heights: list[float],
+) -> list[tuple[float, float, float]]:
+    """
+    Bias requirement of each selected height: (h, min_bias_tol, median_bias_tol).
+
+    The MINIMUM over the height's surviving points is the binding number: an
+    interval is only as robust as its weakest point, because every element in the
+    band has to be printable.
+
+    Reported in mm.
+    """
+    out = []
+    for h in heights:
+        idx = int(np.argmin(np.abs(grid["h_values"] - h)))
+        stages = filter_stages(grid, idx)
+        tol = grid["bias_tol"][idx][stages["mag"]]
+        finite = tol[np.isfinite(tol)]
+        if finite.size:
+            out.append((float(grid["h_values"][idx]),
+                        float(finite.min()), float(np.median(finite))))
+        else:
+            out.append((float(grid["h_values"][idx]), float("nan"), float("nan")))
+    return out
+
+
+def coverage_robustness(
+    grid: dict[str, np.ndarray],
+    selection: Selection,
+    biases_um: list[float],
+    range_deg: float,
+) -> None:
+    """
+    How much of the SELECTED coverage survives at each printer tolerance.
+
+    This is deliberately different from `bias_sweep`. There, relaxing the
+    tolerance lets new heights enter the selection, so the height set changes
+    between rows and the comparison mixes configurations from different
+    resonance regions — useful for asking "what could a better printer buy", but
+    not for judging one design.
+
+    Here the height set is frozen at the floor tolerance and only the coverage it
+    delivers is re-measured. That answers the question a build actually faces:
+    of the phase range this design claims, how much survives if the printer is
+    worse than hoped.
+    """
+    if not selection.heights:
+        print("\nno selection to test; nothing to report")
+        return
+
+    print("\n=== robustness of the selected design ===")
+    print(f"heights fixed at: {' '.join(f'{h:.1f}' for h in selection.heights)}")
+    print(f"\n{'bias (um)':>10} {'covered':>9} {'of target':>10}  note")
+    print("-" * 52)
+
+    floor_um = config.BIAS_TOL_MIN_MM * 1000.0
+    original = config.BIAS_TOL_MIN_MM
+
+    try:
+        for bias_um in biases_um:
+            config.BIAS_TOL_MIN_MM = bias_um * 1e-3
+
+            # Recompute every height's intervals at this tolerance, then keep
+            # only the selected ones.
+            coverages = all_coverages(grid)
+            chosen = [c for c in coverages
+                      if any(abs(c.h_mm - h) < 1e-6 for h in selection.heights)]
+
+            covered, _ = union_coverage(chosen, range_deg)
+            pct = 100.0 * covered / range_deg if range_deg else 0.0
+
+            note = ""
+            if bias_um < floor_um:
+                note = "tighter than floor"
+            elif bias_um > floor_um:
+                note = "looser than floor"
+
+            print(f"{bias_um:10.0f} {covered:9.1f} {pct:9.1f}%  {note}")
+    finally:
+        config.BIAS_TOL_MIN_MM = original
+
+    # Per-height requirement, which shows where the fragility sits.
+    print(f"\n{'h (mm)':>8} {'min bias':>10} {'median':>9}  requirement")
+    print("-" * 48)
+    for h, lo, med in per_height_bias(grid, selection.heights):
+        need = "ok" if lo >= floor_um * 1e-3 else "BELOW FLOOR"
+        print(f"{h:8.2f} {lo * 1000:9.1f} {med * 1000:8.1f}  {need} um")
+
+    print(f"\n  floor is {floor_um:.0f} um; a height whose min bias is below it")
+    print("  loses points that the current selection is counting on.")
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -404,25 +570,38 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
-            "The coverage target defaults to config.PHASE_RANGE_DEG. Sweeping it "
-            "is informative: the number of heights needed is usually flat over a "
-            "wide range and then rises sharply, so the sweep shows what a small "
-            "shortfall would buy."
+            "--bias-sweep relaxes the tolerance and lets new heights enter, which "
+            "answers 'what could a better printer buy'. --robustness freezes the "
+            "selected heights and answers 'how much of this design survives a "
+            "worse printer'. They are different questions."
         ),
     )
     parser.add_argument("--dir", type=Path, default=config.DEFAULT_RUN_DIR)
     parser.add_argument("--range-deg", type=float, default=config.PHASE_RANGE_DEG,
                         help="phase range the design must cover")
+    parser.add_argument("--bias-min", type=float, default=None, metavar="UM",
+                        help="minimum printer tolerance to design for, in um; "
+                             "overrides config.BIAS_TOL_MIN_MM")
     parser.add_argument("--sweep", type=float, nargs="*", default=None,
                         help="report the height count for each of these ranges")
+    parser.add_argument("--bias-sweep", type=float, nargs="*", default=None,
+                        metavar="UM",
+                        help="relax the tolerance and let new heights enter")
+    parser.add_argument("--robustness", type=float, nargs="*", default=None,
+                        metavar="UM",
+                        help="freeze the selection and test it at these tolerances")
     args = parser.parse_args(argv)
 
     run_dir = args.dir.resolve()
     grid = load_grid(run_dir)
 
-    if "sens_dphi" not in grid:
+    if "bias_tol" not in grid:
         print("error: sensitivities missing; run sensitivity.py first")
         return 1
+
+    if args.bias_min is not None:
+        config.BIAS_TOL_MIN_MM = args.bias_min * 1e-3
+        print(f"bias floor: {args.bias_min:.0f} um")
 
     coverages = all_coverages(grid)
 
@@ -438,10 +617,19 @@ def main(argv: list[str] | None = None) -> int:
                   f"{sel.height_span:7.2f}  {heights}")
         print()
 
+    if args.bias_sweep:
+        bias_sweep(grid, sorted(args.bias_sweep, reverse=True), args.range_deg)
+
     single = best_single_height(coverages, grid)
     selection = greedy_cover(coverages, grid, (0.0, args.range_deg))
 
     report(selection, single, args.range_deg)
+
+    if args.robustness:
+        coverage_robustness(
+            grid, selection, sorted(args.robustness, reverse=True), args.range_deg,
+        )
+
     write_csv(run_dir / config.SELECTION_FILENAME, [selection])
     return 0
 

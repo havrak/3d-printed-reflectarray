@@ -247,16 +247,56 @@ def systematic_sensitivity(
         d_dr = _central_difference(field_dr, axis=2, step_cells=step_cells) / dr
         d_db = d_dr * db_from_dr
 
+        # Total gradient magnitude for a common bias on both semi-axes. This is
+        # the quantity that matters when the printer is uniformly off: the
+        # change per mm of simultaneous a and b shift.
+        gradient = np.abs(d_da) + np.abs(d_db)
+
         return {
             f"d_{prefix}_da": d_da,
             f"d_{prefix}_db": d_db,
-            f"sens_{prefix}": np.abs(d_da) * delta_a_mm + np.abs(d_db) * delta_b_mm,
+            f"grad_{prefix}": gradient,
+            f"sens_{prefix}": gradient * delta_a_mm,
         }
 
     out: dict[str, np.ndarray] = {}
     out.update(pair(phi_da, phi_dr, "phi"))
     out.update(pair(dphi_da_field, dphi_dr_field, "dphi"))
     return out
+
+
+def bias_tolerance(
+    grid: dict[str, np.ndarray],
+    limit_dphi: float = config.SENS_DPHI_MAX_DEG,
+    limit_phi: float = config.SENS_PHI_MAX_DEG,
+) -> np.ndarray:
+    """
+    Largest common bias each grid point tolerates, in mm.
+
+    Sensitivity is linear in the bias, so computing it for several bias values
+    would produce the same information scaled — the useful quantity is the
+    inverse: how much error this point can absorb before it breaches the limits.
+
+        bias_tol = limit / (|d(quantity)/da| + |d(quantity)/db|)
+
+    evaluated for both quantities and reduced to the tighter of the two. A large
+    value means a robust point; a small value means the geometry is fragile and
+    would need a better printer to be usable.
+
+    Storing this rather than a sensitivity at one assumed bias lets the coverage
+    stage ask a question the single-bias version could not: how much phase can be
+    covered at a given tolerance, and where does the design have to fall back to
+    a better printer.
+
+    Returns mm, NaN where the gradient is unusable.
+    """
+    with np.errstate(divide="ignore", invalid="ignore"):
+        tol_dphi = limit_dphi / grid["grad_dphi"]
+        tol_phi = limit_phi / grid["grad_phi"]
+
+    tol = np.fmin(tol_dphi, tol_phi)
+    tol[~np.isfinite(tol)] = np.nan
+    return tol
 
 
 def random_sensitivity(
@@ -299,14 +339,22 @@ def add_sensitivities(
         slope_da                        deg/mm   local slope of phi_major along a
         d_phi_da, d_phi_db              deg/mm   phase delay per mm of each semi-axis
         d_dphi_da, d_dphi_db            deg/mm   offset per mm of each semi-axis
-        sens_phi                        deg      phase error for the bias
-        sens_dphi                       deg      offset error for the bias
+        grad_phi, grad_dphi             deg/mm   |d/da| + |d/db|, for a common bias
+        sens_phi                        deg      phase error at the assumed bias
+        sens_dphi                       deg      offset error at the assumed bias
+        bias_tol                        mm       largest bias this point tolerates
         sens_rand                       deg/mm   scatter of the slope estimate
 
     `sens_phi` and `sens_dphi` are the two numbers the coverage filters act on.
     They are separate because their consequences differ: a phase error shifts the
     beam and costs gain, whereas an offset error degrades the axial ratio and is
     what actually ruins an LP-to-CP design.
+
+    `bias_tol` is the inverse view of the same information and is the more useful
+    one for design: sensitivity is linear in the bias, so a run at one bias
+    carries no information a run at another would add. What varies between points
+    is how much error each can absorb, and that is what `bias_tol` states
+    directly.
     """
     grid["slope_da"] = local_slope_da(
         grid["phi_major"], grid["a_values"], step_cells,
@@ -317,6 +365,7 @@ def add_sensitivities(
     )
     grid.update(sys_fields)
 
+    grid["bias_tol"] = bias_tolerance(grid)
     grid["sens_rand"] = random_sensitivity(grid, step_cells)
     return grid
 
@@ -413,7 +462,7 @@ def main(argv: list[str] | None = None) -> int:
         return report_convergence(grid, args.bias_a, args.bias_b)
 
     out_path = run_dir / config.GRID_FILENAME
-    if "sens_dphi" in grid and not args.force:
+    if "bias_tol" in grid and not args.force:
         print(f"sensitivities already present in {out_path}; use --force")
         return 0
 
@@ -430,15 +479,15 @@ def main(argv: list[str] | None = None) -> int:
           f"{'p95':>10} {'max':>10}")
     print("-" * 64)
 
-    for key, units, absolute in (
-        ("slope_da", "deg/mm", True),
-        ("sens_phi", "deg", False),
-        ("sens_dphi", "deg", False),
-        ("sens_rand", "deg/mm", False),
+    for key, units, absolute, scale in (
+        ("slope_da", "deg/mm", True, 1.0),
+        ("sens_phi", "deg", False, 1.0),
+        ("bias_tol", "um", False, 1000.0),
+        ("sens_rand", "deg/mm", False, 1.0),
     ):
         if key not in grid:
             continue
-        v = grid[key]
+        v = grid[key] * scale
         total = v.size
         n_nan = int(np.count_nonzero(~np.isfinite(v)))
 
@@ -452,18 +501,24 @@ def main(argv: list[str] | None = None) -> int:
               f"{np.median(finite):10.2f} "
               f"{np.quantile(finite, 0.95):10.2f} {finite.max():10.2f}")
 
-    print(f"\nthresholds: sens_phi <= {config.SENS_PHI_MAX_DEG:.1f} deg, "
-          f"sens_dphi <= {config.SENS_DPHI_MAX_DEG:.1f} deg, "
+    print(f"\nlimits: sens_phi <= {config.SENS_PHI_MAX_DEG:.1f} deg, "
+          f"bias_tol >= {config.BIAS_TOL_MIN_MM * 1000:.0f} um, "
           f"|slope| <= {config.SLOPE_MAX_DEG_PER_MM:.0f} deg/mm")
 
-    for key, limit in (("sens_phi", config.SENS_PHI_MAX_DEG),
-                       ("sens_dphi", config.SENS_DPHI_MAX_DEG)):
+    # The fraction that clears each limit, which is what says whether a
+    # criterion is the binding one.
+    for key, limit, comparison in (
+        ("sens_phi", config.SENS_PHI_MAX_DEG, "le"),
+        ("bias_tol", config.BIAS_TOL_MIN_MM, "ge"),
+    ):
         if key not in grid:
             continue
         v = grid[key][np.isfinite(grid[key])]
-        if v.size:
-            print(f"  {key:<10} passes at {100 * (v <= limit).mean():5.1f}% "
-                  f"of finite points")
+        if not v.size:
+            continue
+        passes = v <= limit if comparison == "le" else v >= limit
+        print(f"  {key:<10} passes at {100 * passes.mean():5.1f}% "
+              f"of finite points")
 
     np.savez_compressed(out_path, **grid)
     print(f"\nwrote {out_path}")
