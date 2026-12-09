@@ -148,6 +148,16 @@ DPHI_TOL_DEG = 1.5
 # looks. This is the filter that more simulations would tighten.
 SIGMA_DPHI_MAX_DEG = 2.0
 
+# Width of an uncertainty bin used when ranking lookup candidates, degrees.
+#
+# The ranking is lexicographic, and an exact tie on a continuous quantity never
+# happens, so ordering directly on the raw uncertainty would let that one
+# criterion decide every comparison and make the later ones dead. Quantising it
+# states the tolerance on the uncertainty explicitly: candidates within this
+# width of each other are treated as equally well known, and the printer
+# sensitivity decides between them.
+SIGMA_BIN_DEG = 0.5
+
 # Maximum systematic sensitivity of the OFFSET, degrees. Predicted change in
 # dphi for the measured printer bias, i.e. |d(dphi)/da|*delta_a +
 # |d(dphi)/db|*delta_b. A hard constraint: no amount of simulation improves it.

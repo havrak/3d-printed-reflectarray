@@ -55,33 +55,34 @@ import config
 import extract
 import objective
 import store as store_mod
-
+import sweeprunner
 
 # --------------------------------------------------------------------------- #
 # sweeprunner import
 # --------------------------------------------------------------------------- #
 
-def _import_sweeprunner():
-    """
-    Import ``sweeprunner``, falling back to the vendored submodule.
-
-    The supported installation is ``pip install -e lib/CST-Sweep-Runner``, in
-    which case the plain import works. The path fallback exists so that a fresh
-    clone can run without an editable install, which matters when the package is
-    only ever used from this directory.
-    """
-    try:
-        import sweeprunner  # noqa: F401
-        return sweeprunner
-    except ImportError:
-        pass
-
-    path = str(config.SWEEPRUNNER_DIR)
-    if path not in sys.path:
-        sys.path.insert(0, path)
-
-    import sweeprunner  # noqa: F811
-    return sweeprunner
+# def _import_sweeprunner():
+#    """
+#    Import ``sweeprunner``, falling back to the vendored submodule.
+#
+#    The supported installation is ``pip install -e lib/CST-Sweep-Runner``, in
+#    which case the plain import works. The path fallback exists so that a fresh
+#    clone can run without an editable install, which matters when the package is
+#    only ever used from this directory.
+#    """
+#    try:
+#          # noqa: F401
+#        return sweeprunner
+#    except ImportError:
+#        pass
+#
+#
+#    path = str(config.SWEEPRUNNER_DIR)
+#    if path not in sys.path:
+#        sys.path.insert(0, path)
+#
+#    import sweeprunner  # noqa: F811
+#    return sweeprunner
 
 
 # --------------------------------------------------------------------------- #
@@ -164,7 +165,7 @@ class CstBackend:
 
     def _open(self):
         """Open the CST session and cache the result tree item names."""
-        sweeprunner = _import_sweeprunner()
+        # sweeprunner = _import_sweeprunner()
         from sweeprunner import touchstone
 
         session = sweeprunner.CstSession(

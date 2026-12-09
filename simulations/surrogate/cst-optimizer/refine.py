@@ -3,7 +3,9 @@ Entry point for the refinement stage.
 
 A plain function, called from a script or a notebook. There is no CLI class and
 no argument parsing here: the interesting inputs are a list of targets and a
-solver, and both are easier to build in Python than on a command line.
+solver, and both are easier to build in Python than on a command line. The
+command line front end is ``cli.py``, which parses arguments and then calls
+``refine()`` -- it holds no logic of its own.
 
 What it does
 ------------
@@ -36,14 +38,20 @@ targets that had not finished.
 from __future__ import annotations
 
 import csv
+import sys
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import TYPE_CHECKING, Iterable, Sequence
 
-import backend as backend_mod
 import config
 import objective
 import report
 import search
+
+if TYPE_CHECKING:  # pragma: no cover - typing only
+    # ``backend`` pulls in ``sweeprunner``, which is only installed once the
+    # submodules are. Importing it for real would make even a dry run depend on
+    # that install, so it is imported lazily where it is actually used.
+    import backend as backend_mod
 
 
 # --------------------------------------------------------------------------- #
@@ -99,6 +107,114 @@ def targets_from_csv(
     return targets
 
 
+def targets_to_csv(targets: Iterable[objective.Target], path: Path | str) -> Path:
+    """
+    Write targets in the format ``targets_from_csv`` reads back.
+
+    Round-tripping through a file rather than passing the list straight to
+    ``refine`` is deliberate for the lookup case: the converted target list is
+    the artefact you edit by hand (drop a cell, override a seed) before spending
+    solver time on it.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    columns = list(_REQUIRED_COLUMNS) + ["label"]
+    with path.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=columns)
+        writer.writeheader()
+        for t in targets:
+            writer.writerow(
+                {
+                    "phi_deg": t.phi_deg,
+                    "dphi_deg": t.dphi_deg,
+                    "h_pillar_mm": t.h_pillar_mm,
+                    "a_seed_mm": t.a_seed_mm,
+                    "ratio_seed": t.ratio_seed,
+                    "label": t.element_id,
+                }
+            )
+    return path
+
+
+#: Columns of ``uc-designer/out/uc_lookup.csv`` this converter needs. The lookup
+#: also carries diagnostics (``b_mm``, ``sigma_dphi_deg``, ``bias_tol_um``, ...)
+#: which the refinement does not consume: they describe the surrogate's own
+#: confidence, not the target.
+_LOOKUP_COLUMNS = ("phi_target_deg", "found", "h_mm", "a_mm", "ratio")
+
+
+def lookup_to_targets(
+    path: Path | str,
+    dphi_deg: float | None = None,
+    h_base_mm: float = config.H_BASE_MM,
+    eps_r: float = config.EPS_R_TARGET,
+    limit: int | None = None,
+) -> list[objective.Target]:
+    """
+    Convert a designer lookup table into targets, one per element phase.
+
+    Two columns are deliberately *not* taken from the file:
+
+    * ``dphi_deg`` in the lookup is what the surrogate **achieved**, not what the
+      cell is required to deliver. Using it as the target would make the seed
+      exactly right by construction and leave the refinement nothing to correct,
+      so the design constant ``DPHI_TARGET`` is used instead.
+    * ``phi_actual_deg`` is likewise the surrogate's answer; the target is the
+      requested ``phi_target_deg``.
+
+    Rows with ``found != 1`` have empty geometry fields -- the designer found no
+    feasible cell at that phase -- and are skipped rather than turned into
+    targets with NaN seeds.
+    """
+    if dphi_deg is None:
+        dphi_deg = float(getattr(config.designer_config, "DPHI_TARGET", 90.0))
+
+    path = Path(path)
+    targets: list[objective.Target] = []
+
+    with path.open("r", encoding="utf-8", newline="") as fh:
+        reader = csv.DictReader(fh)
+        missing = [c for c in _LOOKUP_COLUMNS if c not in (reader.fieldnames or [])]
+        if missing:
+            raise ValueError(
+                f"{path.name} is missing column(s) {missing}; "
+                f"expected a uc-designer lookup table with {list(_LOOKUP_COLUMNS)}"
+            )
+
+        for row in reader:
+            if (row.get("found") or "").strip() not in ("1", "True", "true"):
+                continue
+            try:
+                targets.append(
+                    objective.Target(
+                        phi_deg=float(row["phi_target_deg"]),
+                        dphi_deg=float(dphi_deg),
+                        h_pillar_mm=float(row["h_mm"]),
+                        h_base_mm=h_base_mm,
+                        eps_r=eps_r,
+                        a_seed_mm=float(row["a_mm"]),
+                        ratio_seed=float(row["ratio"]),
+                        element_id=(row.get("element_id") or "").strip(),
+                    )
+                )
+            except (TypeError, ValueError) as exc:
+                # A found row whose seed violates the search bounds (a ratio
+                # below RATIO_FLOOR, say) cannot be refined -- the loop would
+                # step out of the box on its first iteration. Say so rather
+                # than dropping it silently.
+                print(
+                    f"  skipping phi={row.get('phi_target_deg')} deg: {exc}",
+                    file=sys.stderr,
+                )
+                continue
+
+            if limit is not None and len(targets) >= limit:
+                break
+
+    return targets
+
+
 # --------------------------------------------------------------------------- #
 # The stage
 # --------------------------------------------------------------------------- #
@@ -148,6 +264,8 @@ def refine(
 
     backend: backend_mod.CstBackend | None = None
     if owns_backend:
+        import backend as backend_mod  # imported here: only a real run needs CST
+
         backend = backend_mod.open_backend(project=project, out_dir=out_dir)
         solver = backend
 

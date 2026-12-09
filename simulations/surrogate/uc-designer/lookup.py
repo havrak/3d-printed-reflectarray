@@ -6,15 +6,25 @@ picking among candidates by a lexicographic ranking. The table is what the array
 layout consumes: one row per phase step, giving `a` and `ratio` directly.
 
 Ranking is lexicographic rather than weighted, because the criteria are not
-comparable quantities. Uncertainty is in degrees, sensitivity is in degrees,
-magnitude is dimensionless. Any weighting between them would be arbitrary, and a
-lexicographic order states the priority explicitly instead of hiding it in a
-coefficient.
+comparable quantities. Uncertainty is in degrees, sensitivity is in degrees.
+Any weighting between them would be arbitrary, and a lexicographic order states
+the priority explicitly instead of hiding it in a coefficient.
 
 Order of preference:
-    1. lowest ensemble uncertainty on the offset
-    2. lowest systematic printer sensitivity
-    3. highest reflection magnitude
+    1. lowest ensemble uncertainty on the offset, BINNED
+    2. most systematic printer tolerance
+
+Binning is what makes this a real ordering rather than a single criterion.
+`sigma_dphi` is continuous, so two candidates essentially never tie on it and a
+raw lexicographic comparison would let the first rule decide every case,
+leaving the sensitivity criterion unreachable. Quantising the uncertainty into
+bins of `config.SIGMA_BIN_DEG` states the tolerance on it explicitly: anything
+inside one bin is treated as equally well known, and the printer tolerance
+breaks the tie. That is the right priority — the ensemble spread is a statement
+about how well we have characterised a cell, while the tolerance is a statement
+about whether the cell survives being built, and the second is what breaks a
+manufactured array.
+
 """
 
 from __future__ import annotations
@@ -53,13 +63,16 @@ class Candidate:
 
     def rank_key(self) -> tuple:
         """
-        Lexicographic preference: lower uncertainty, then more printer tolerance.
+        Binned uncertainty first, then printer tolerance.
+
+        The bin index is an integer, so ties are common by construction and the
+        second element actually gets used. Ordering on the raw `sigma_dphi`
+        would almost never tie, making the sensitivity criterion dead code.
 
         `bias_tol_mm` is negated because more tolerance is better, and the
         comparison minimises.
         """
-        return (self.sigma_dphi, -self.bias_tol_mm, self.sens_phi,
-                -self.mag_major)
+        return (int(self.sigma_dphi // config.SIGMA_BIN_DEG), -self.bias_tol_mm)
 
 
 @dataclass

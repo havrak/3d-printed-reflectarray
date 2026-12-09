@@ -22,15 +22,21 @@ git submodule update --init --recursive
 
 python -m venv .venv
 # Windows
-.venv\Scripts\activate
+.venv\Scripts\Activate.ps1
 # Linux / macOS
 source .venv/bin/activate
 
-pip install -e lib/CST-Sweep-Runner/lib/py4cst
-pip install -e lib/CST-Sweep-Runner
+# order matters: sweeprunner deliberately does not depend on py4cst
+python -m pip install --upgrade pip
+python -m pip install -e lib/CST-Sweep-Runner/lib/py4cst
+python -m pip install -e lib/CST-Sweep-Runner
 
-pip install numpy pytest
+python -m pip install numpy pytest
 ```
+
+Requires Python 3.11+ (`sweeprunner` declares `>=3.11`). Always `python -m pip`,
+never bare `pip`: a stale venv on `PATH` silently installs into the wrong
+interpreter.
 
 `backend.py` falls back to putting `lib/CST-Sweep-Runner` on `sys.path` if the
 editable install is missing, so a fresh clone runs either way. The editable
@@ -43,17 +49,46 @@ through the `CST Studio Suite 20xx` directory under `Program Files`; pass
 
 ## Use
 
+### From the command line
+
+```bash
+cd simulations/surrogate/cst-optimizer
+python cli.py --lookup ../uc-designer/out/uc_lookup.csv --limit 2
+```
+
+`--lookup` reads a designer table directly; `--targets file.csv` reads the
+refinement's own column format instead. Useful flags: `--limit N` (try one
+cell), `--phi 12.0 90.0` (pick specific element phases), `--out DIR`,
+`--dump-targets converted.csv` (also write the parsed target list, so it can be
+edited by hand and fed back with `--targets`).
+
+```bash
+# exercise the whole loop with no CST and no licence
+python cli.py --lookup ../uc-designer/out/uc_lookup.csv --limit 2 --dry-run
+```
+
+`--dry-run` swaps in a synthetic two-variable response. The search, the store
+and the report all run for real; only the numbers are fake. Use it to check the
+plumbing before spending licence time.
+
+Exit code is 0 when every target converged, 1 otherwise, so the CLI can be
+chained in a script.
+
+### From Python
+
 ```python
 import refine
 
 results = refine.refine(
-    refine.targets_from_csv("targets.csv"),
+    refine.lookup_to_targets("../uc-designer/out/uc_lookup.csv"),
     project="simulations/cst/feasibility_study_elip_pillar/...cst",
 )
 ```
 
-`targets.csv` needs `phi_deg`, `dphi_deg`, `h_pillar_mm`, `a_seed_mm`,
-`ratio_seed`, and optionally `label`.
+`refine.targets_from_csv` takes the refinement's own format: `phi_deg`,
+`dphi_deg`, `h_pillar_mm`, `a_seed_mm`, `ratio_seed`, and optionally `label`.
+`refine.lookup_to_targets` converts a designer lookup table into that form and
+`refine.targets_to_csv` writes it back out.
 
 Everything lands in `out/`:
 
@@ -79,6 +114,7 @@ Interrupting a batch and starting it again resumes where it stopped.
 | `search.py` | the loop; takes a solver, knows nothing about CST |
 | `backend.py` | the solver; the only module that talks to CST |
 | `refine.py` | entry point: targets in, results and a report out |
+| `cli.py` | thin argument-parsing wrapper around `refine.refine` |
 | `report.py` | store + results → CSV/JSON |
 | `store.py` | the append-only run log |
 
