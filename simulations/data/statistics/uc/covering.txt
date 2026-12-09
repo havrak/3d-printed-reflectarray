@@ -140,3 +140,77 @@ heights fixed at: 6.5 6.7 8.6 9.0 9.9
   needs under half the floor      0.0 deg  (  0%)
 
   weakest bin   195 -   210 deg at 14.5 um, strongest   345 -   360 deg at 32.9 um.
+
+
+
+
+
+
+
+bias floor: 10 um
+
+=== selection ===
+widest single height : 9.30 mm, 301.8 deg, 1 gap(s)
+minimal set          : 2 height(s) ['8.25', '9.40']
+height span          : 1.15 mm  (largest step 1.15 mm)
+covered              : 360.0 of 360 deg
+coverage             : COMPLETE
+  h=  8.25   197.0 …  264.7  (67.7 deg, 4807 points)
+  h=  9.40   265.1 …  198.2  (293.0 deg, 8922 points)
+
+=== robustness of the selected design ===
+heights fixed at: 8.2 9.4
+
+ bias (um)   covered  of target  note
+----------------------------------------------------
+        25       0.0       0.0%  looser than floor
+        20      10.0       2.8%  looser than floor
+        15     157.7      43.8%  looser than floor
+        13     251.0      69.7%  looser than floor
+        10     360.0     100.0%
+
+  h (mm)   min bias    median  limit
+----------------------------------------------------
+    8.25      10.0     13.1  printer
+    9.40      10.0     13.3  printer
+
+  floor is 10 um. A min bias at the floor means the
+  interval ends because of the printer; well above it means the slope
+  guard or the magnitude floor ended it, so a better printer buys nothing.
+
+=== phase margin across the covered range (24 bins) ===
+  phase (deg)  best bias  verdict
+---------------------------------------------
+    0 -    15      11.0  ok
+   15 -    30      11.0  ok
+   30 -    45      12.2  ok
+   45 -    60      15.0  ok
+   60 -    75      18.3  ok
+   75 -    90      17.9  ok
+   90 -   105      17.0  ok
+  105 -   120      16.3  ok
+  120 -   135      15.9  ok
+  135 -   150      16.0  ok
+  150 -   165      16.1  ok
+  165 -   180      14.0  ok
+  180 -   195      11.8  ok
+  195 -   210      14.4  ok
+  210 -   225      13.3  ok
+  225 -   240      13.2  ok
+  240 -   255      13.7  ok
+  255 -   270      14.5  ok
+  270 -   285      16.4  ok
+  285 -   300      18.6  ok
+  300 -   315      20.7  ok
+  315 -   330      21.0  ok
+  330 -   345      15.6  ok
+  345 -   360      12.3  ok
+
+  holds at the floor            360.0 deg  (100%)
+  needs a smaller bias            0.0 deg  (  0%)
+  needs under half the floor      0.0 deg  (  0%)
+
+  weakest bin     0 -    15 deg at 11.0 um, strongest   315 -   330 deg at 21.0 um.
+  That spread is the headroom per bin, not a failure: coverage is
+  held by the best cell, and the floor is what the design assumed.
+wrote /home/havrak/prog/projects/diploma-thesis/simulations/data/uc_selection.csv

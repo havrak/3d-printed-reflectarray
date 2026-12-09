@@ -69,13 +69,13 @@ H_LIST: list[float] | None = None
 # resonance where the response turns steep, so less room is granted there.
 #
 # Set both to 0 to restrict the search strictly to simulated heights.
-H_EXTRAPOLATE_BELOW_MM = 1.0
+H_EXTRAPOLATE_BELOW_MM = -2.0 # actually skip lowest heights, they are useless
 H_EXTRAPOLATE_ABOVE_MM = 0.5
 
 # Height quantisation, mm. Elements are printed at whole layers, so a height is
 # only realisable on this grid. The searched heights are generated on this step
 # across the simulated range plus the margins above.
-LAYER_HEIGHT_MM = 0.1
+LAYER_HEIGHT_MM = 0.05 # 0.1 mm at 15 GHz
 
 
 # --------------------------------------------------------------------------- #
@@ -92,11 +92,11 @@ LAYER_HEIGHT_MM = 0.1
 
 A_MIN_MM = 0.40
 A_MAX_MM = 2.73
-A_STEP_MM = 0.005
+A_STEP_MM = 0.0025
 
 RATIO_MIN = 1.00
 RATIO_MAX = 3.35
-RATIO_STEP = 0.005
+RATIO_STEP = 0.0025
 
 # Minimum printable semi-minor axis, mm. Sets the smallest usable `b`, and
 # therefore the largest `ratio` at a given `a`. A 0.4 mm nozzle cannot reliably
@@ -138,7 +138,10 @@ DPHI_TARGET = 90.0
 # for a single element the axial ratio follows AR = 20*log10(tan(delta/2)), so
 # 3 deg gives roughly 32 dB, and systematic bias does not average down over the
 # array. Deliberately tight.
-DPHI_TOL_DEG = 3.0
+#
+# since structure is senstivie we want each cell to be as precise as possible,
+# so that error in manufacturing doesn't compound on already existing imperfections
+DPHI_TOL_DEG = 1.5
 
 # Maximum ensemble spread on the offset, degrees. Points above this are
 # rejected as insufficiently known, regardless of how good the nominal value
