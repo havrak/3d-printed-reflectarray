@@ -136,6 +136,22 @@ steps-per-wavelength so the discretisation depends on the geometry and not on
 how many times the project has been solved. CST's adaptive refinement
 otherwise makes a 0.5° tolerance meaningless.
 
+**The results tree is emptied after every solve.** CST keeps each solved run in
+the live results tree for the lifetime of the project, so the "saving model"
+stage grows as a batch progresses and eventually dominates the wall time.
+`backend._solve_and_measure` calls `session.clear_results()` in a `finally` right
+after `capture_s_matrix` has read the current run. Nothing is read back from the
+tree — the JSONL store is the record — so this is safe.
+
+**The target is the ideal, the seed is the surrogate.** A `uc_lookup.csv` row
+carries both what the designer *asked for* (`phi_target_deg`) and what the
+surrogate *achieved* (`phi_actual_deg`, `dphi_deg`). `refine.lookup_to_targets`
+takes the target phase from the former and the Δφ target from
+`designer_config.DPHI_TARGET` (90°), and takes only `a_mm` / `ratio` / `h_mm` as
+the seed. Using the achieved values as targets would make the seed correct by
+construction and leave the refinement nothing to correct — the whole point is to
+recover the ideal 90° the surrogate fell short of.
+
 **Height is not searched.** `H_pillar` is fixed at the surrogate's choice.
 Adding it as a third axis is a larger search and a different problem.
 

@@ -206,6 +206,26 @@ class CstBackend:
         self._session._modeler.run_vba(vba)
         self._mesh_done = True
 
+    def _clear_results(self) -> None:
+        """
+        Empty the project's results tree, keeping the model and parameters.
+
+        Called after every solve, not before the next one: the accumulation CST
+        suffers from happens between solves, so leaving the tree populated
+        across the gap is exactly the state that makes the model-save stage grow.
+        A failure here is logged and swallowed -- the measurement has already
+        been taken, and losing a converged run to a housekeeping error would be
+        a poor trade.
+        """
+        try:
+            self.session.clear_results()
+        except Exception as exc:  # noqa: BLE001 - housekeeping, never fatal
+            print(
+                f"  warning: could not clear the CST results tree ({exc}); "
+                f"subsequent solves may slow down",
+                file=sys.stderr,
+            )
+
     # -- parameters -------------------------------------------------------- #
 
     def _apply_geometry(self, geometry: objective.Geometry) -> None:
@@ -234,12 +254,22 @@ class CstBackend:
         self._apply_geometry(geometry)
 
         t0 = time.perf_counter()
-        self.session.solve()
-        wall_time_s = time.perf_counter() - t0
+        try:
+            self.session.solve()
 
-        s_mat, freq_ghz, _ref_ohms = sweep_runner.capture_s_matrix(
-            self.session, self._terms, self._n_ports
-        )
+            s_mat, freq_ghz, _ref_ohms = sweep_runner.capture_s_matrix(
+                self.session, self._terms, self._n_ports
+            )
+        finally:
+            # CST keeps every solved run in the live results tree for the
+            # lifetime of the project, so the "saving model" stage grows with
+            # each solve and eventually dominates the wall time. The refinement
+            # reads nothing back from the tree -- capture_s_matrix above already
+            # took the current run, and the store is the real record -- so the
+            # results can go as soon as they have been read. In the ``finally``
+            # because a failed capture must not leave the tree growing either.
+            self._clear_results()
+        wall_time_s = time.perf_counter() - t0
 
         measurement = extract.measure_from_arrays(
             freq_ghz,
