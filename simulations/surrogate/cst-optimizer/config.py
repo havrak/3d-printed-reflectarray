@@ -140,8 +140,8 @@ REQUIRE_EXACT_SAMPLE = True
 # are measured numbers, not tolerances -- re-read them from the evaluation
 # report if the ensemble is retrained.
 
-SURROGATE_SIGMA_PHI_DEG = 1
-SURROGATE_SIGMA_DPHI_DEG = 1
+SURROGATE_SIGMA_PHI_DEG = 1.5
+SURROGATE_SIGMA_DPHI_DEG = 1.5
 
 # --------------------------------------------------------------------------- #
 # Search
@@ -206,8 +206,8 @@ MIN_STEP_RATIO = 0.002
 # Convergence is declared when both residuals fall below these. 0.5 degree is
 # below the run-to-run mesh scatter of a 30 GHz unit-cell solve, so asking for
 # less is asking for a number the solver cannot deliver reproducibly.
-PHI_TOL_DEG = 0.5
-DPHI_TOL_DEG = 0.5
+PHI_TOL_DEG = 0.25
+DPHI_TOL_DEG = 0.25
 
 # ratio -> 1 makes the pillar circular, which destroys the anisotropy the whole
 # design depends on. The dphi target of 90 degrees already makes it
@@ -223,7 +223,7 @@ A_DECIMALS = 4
 # CST
 # --------------------------------------------------------------------------- #
 
-DEFAULT_PROJECT = Path("simulations/cst/feasibility_study_elip_pillar")
+DEFAULT_PROJECT = Path("simulations/cst/feasibility_study_elip_pillar.cst")
 
 # Names as they appear in Model/Parameters.json. b is a dependent expression
 # (a/ratio) and is never written.

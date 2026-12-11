@@ -49,8 +49,8 @@ import search
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     # ``backend`` pulls in ``sweeprunner``, which is only installed once the
-    # submodules are. Importing it for real would make even a dry run depend on
-    # that install, so it is imported lazily where it is actually used.
+    # submodules are. Importing it for real would make the search loop's unit
+    # tests depend on that install, so it is imported lazily where it is used.
     import backend as backend_mod
 
 
