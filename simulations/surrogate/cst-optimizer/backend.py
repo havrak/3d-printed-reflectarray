@@ -100,12 +100,18 @@ import sweeprunner
 # StepsPerWavelengthTet. The VBA below is written to mirror the history entries
 # the project already carries. If CST rejects it, the error is raised rather
 # than swallowed: silently solving on a mesh nobody chose is worse than stopping.
+#
+# ``SetMeshType`` is a method of ``MeshSettings``, not of ``Mesh`` -- calling it
+# on ``Mesh`` raises "no such property or method". ``Mesh`` is what carries the
+# steps-per-wavelength value.
 
 _FROZEN_MESH_VBA = """
+With MeshSettings
+    .SetMeshType "Tet"
+End With
 With Mesh
     .SetCreator "High Frequency"
     .MeshType "Tetrahedral"
-    .SetMeshType "Tet"
     .StepsPerWavelengthTet {steps}
 End With
 """
@@ -121,7 +127,7 @@ class CstBackend:
     Solver callable backed by a live CST session.
 
     The session is opened on the first solve, not in the constructor, so that
-    constructing a backend (for a dry run, or inside a test) does not spawn CST.
+    constructing a backend does not spawn CST.
     A CST instance takes tens of seconds to become usable and a licence seat
     while it lives, so opening it speculatively is expensive.
 
@@ -164,9 +170,8 @@ class CstBackend:
     # -- session ----------------------------------------------------------- #
 
     def _open(self):
-        """Open the CST session and cache the result tree item names."""
+        """Open the CST session and install the frozen mesh rule."""
         # sweeprunner = _import_sweeprunner()
-        from sweeprunner import touchstone
 
         session = sweeprunner.CstSession(
             project_path=self.project,
@@ -175,20 +180,34 @@ class CstBackend:
             cst_install=self.cst_install,
         )
 
-        # The tree items do not change between solves, and enumerating them is a
-        # round trip to the GUI, so resolve them once.
-        names = session.s_parameter_tree_items()
-        self._terms, self._n_ports = touchstone.order_terms(names)
-        if self._n_ports != 2:
-            session.close()
-            raise RuntimeError(
-                f"expected a 2-port Floquet model, found {self._n_ports} ports "
-                f"in {names}"
-            )
-
         self._session = session
         self._apply_frozen_mesh()
         return session
+
+    def _ensure_terms(self) -> None:
+        """
+        Cache the S-parameter names of the current results tree, once.
+
+        The names are a property of the model (which Floquet ports exist), not of
+        a particular run, so they only have to be read once per session. They
+        cannot be read at open time, though: ``_solve_and_measure`` empties the
+        results tree after every solve, so a freshly opened session starts with
+        nothing in it and the enumeration would come back empty. The call site is
+        therefore after ``solve()``, never before.
+        """
+        if self._terms is not None:
+            return
+
+        from sweeprunner import touchstone
+
+        names = self._session.s_parameter_tree_items()
+        terms, n_ports = touchstone.order_terms(names)
+        if n_ports != 2:
+            raise RuntimeError(
+                f"expected a 2-port Floquet model, found {n_ports} ports "
+                f"in {names}"
+            )
+        self._terms, self._n_ports = terms, n_ports
 
     @property
     def session(self):
@@ -256,6 +275,7 @@ class CstBackend:
         t0 = time.perf_counter()
         try:
             self.session.solve()
+            self._ensure_terms()
 
             s_mat, freq_ghz, _ref_ohms = sweep_runner.capture_s_matrix(
                 self.session, self._terms, self._n_ports
@@ -350,6 +370,8 @@ class CstBackend:
             self._session.close()
             self._session = None
             self._mesh_done = False
+            self._terms = None
+            self._n_ports = 0
 
     def __enter__(self) -> "CstBackend":
         return self

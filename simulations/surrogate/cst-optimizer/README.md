@@ -62,15 +62,6 @@ cell), `--phi 12.0 90.0` (pick specific element phases), `--out DIR`,
 `--dump-targets converted.csv` (also write the parsed target list, so it can be
 edited by hand and fed back with `--targets`).
 
-```bash
-# exercise the whole loop with no CST and no licence
-python cli.py --lookup ../uc-designer/out/uc_lookup.csv --limit 2 --dry-run
-```
-
-`--dry-run` swaps in a synthetic two-variable response. The search, the store
-and the report all run for real; only the numbers are fake. Use it to check the
-plumbing before spending licence time.
-
 Exit code is 0 when every target converged, 1 otherwise, so the CLI can be
 chained in a script.
 
@@ -118,9 +109,9 @@ Interrupting a batch and starting it again resumes where it stopped.
 | `report.py` | store + results → CSV/JSON |
 | `store.py` | the append-only run log |
 
-The split is `search.py` ↔ `backend.py`. The loop is testable against a
-synthetic surface with no licence, and the backend could be swapped for a
-different solver without touching it.
+The split is `search.py` ↔ `backend.py`. The loop takes a solver as an argument,
+so `test/` exercises it against a stub with no licence, and the backend could be
+swapped for a different solver without touching it.
 
 ## Things that are easy to get wrong
 
