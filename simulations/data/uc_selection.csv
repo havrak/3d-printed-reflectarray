@@ -1,2 +1,2 @@
 n_heights,heights,height_span_mm,height_step_mm,covered_deg,complete,n_gaps,gaps,total_sensitivity
-4,6.10 6.55 8.60 9.10,3.0,2.05,360.0,1,0,,-0.08744692672368908
+2,8.25 9.40,1.1500000000000004,1.1500000000000004,360.0,1,0,,-0.026913038306679776

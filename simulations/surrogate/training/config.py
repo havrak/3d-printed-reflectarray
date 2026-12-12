@@ -102,8 +102,11 @@ HOLDOUT_FRACTION = 0.20
 # is reported and assigned to a fallback stratum, so nothing is silently lost.
 
 STRATA = [
+    {"name": "P0.4_er4",  "p_ratio": 0.4, "eps_r": 4},
     {"name": "P0.4_er4.5",  "p_ratio": 0.4, "eps_r": 4.5},
-    {"name": "P0.4_er5-6",  "p_ratio": 0.4, "eps_r": (5.0, 6.0)},
+    {"name": "P0.4_er5",  "p_ratio": 0.4, "eps_r": 5},
+    {"name": "P0.4_er6",  "p_ratio": 0.4, "eps_r": 6},
+    #{"name": "P0.4_er5-6",  "p_ratio": 0.4, "eps_r": (5.0, 6.0)},
     {"name": "P0.4_er7",    "p_ratio": 0.4, "eps_r": 7.0},
     {"name": "P0.4_er7.5",  "p_ratio": 0.4, "eps_r": 7.5},
     # {"name": "P0.5_er4.5",  "p_ratio": 0.5, "eps_r": 4.5},
