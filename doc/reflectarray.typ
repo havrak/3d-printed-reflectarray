@@ -266,7 +266,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - The feasibility study established that the phase behavior of the elliptical pillar cannot be predicted analytically.
   - There is no closed-form solution for a truncated elliptical dielectric resonator on a grounded substrate
 - At the same time the design problem is not a single evaluation but a search.
-  - Each element of the final reflectarray needs a geometry that realises its own required phase, and the array contains hundreds of elements.
+  - Each element of the final reflectarray needs a geometry that realizes its own required phase, and the array contains hundreds of elements.
   - On top of that the geometry has to be chosen such that the $90 degree$ inter-axis offset is preserved across the whole phase range.
 - Evaluating that by full-wave simulation is not viable:
   - A single CST solve costs tens of seconds if not minutes.
@@ -274,7 +274,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - CST Doesn't produce results in eigenmodes - so before any optimizer would run results would need to be rotated.
 - A surrogate model replaces the full-wave solve with a cheap regression that maps geometry to response,
   - Search runs on the model and only the final candidates are verified in CST.
-  - This is the standard role of surrogate modelling in simulation-driven design @Forrester2008.
+  - This is the standard role of surrogate modeling in simulation-driven design @Forrester2008.
   - TODO: later go through Forrester2008 bit more and make the text more complete. It doesn't talk about MLP modeling, ends on support vectors predictors, who precede MLPs.
 
 == Requirements on the Model
@@ -320,14 +320,14 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 === Input Features
 - The raw parameters $(a, "ratio", P_"ratio", epsilon_r, H_"pillar", H_"base")$ are a poor coordinate system for a regressor: they do not scale with frequency and they do not expose the physics.
   - As there is no closed-form solution for the response there isn't an exact set of features which would describe the problem best.
-  - They are instead chosen so that the network is handed the quantities that the approximate theory says govern the behaviour, leaving it to learn only the correction.
+  - They are instead chosen so that the network is handed the quantities that the approximate theory says govern the behavior, leaving it to learn only the correction.
 - All features are normalized to the design frequency, so that the $30$ to $15$~GHz scaling leaves them invariant.
 
 ==== Geometric and material features
-- *Cell footprint* $P \/ lambda_0$, the periodicity normalised to the design wavelength.
+- *Cell footprint* $P \/ lambda_0$, the periodicity normalized to the design wavelength.
   - Rather self explanatory, size of the UC needs to be captured by some parameter and $P_"ratio"$ is all things consider suited for it.
   - While parameter like Fill Fraction uses $P_"ratio"$ it's not recoverable from it - two cells can share a fill fraction while having different electrical size, and the electrical size sets the mutual coupling between adjacent elements, the grating-lobe threshold, and the lateral cutoff of the modes trapped in the cell. All three shift the phase response.
-- *Normalised ellipse size* $a \/ P$, the semi-major axis relative to the cell.
+- *Normalized ellipse size* $a \/ P$, the semi-major axis relative to the cell.
   - The ellipse is described relative to the cell rather than in millimeters because the lateral boundary condition and the coupling to neighbours are governed by how much of the cell the pillar occupies, not by its absolute physical size.
     - For the same reason it also isn't scaled relative to $lambda_g$
   - It is the swept tuning variable, and it is retained directly rather than only through derived quantities because the phase response is not monotonic in it
@@ -338,7 +338,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - This is the dielectric loading of the cell and the quantity that sets its effective permittivity, so it is much closer to physics than the semi-axis length alone.
   - Note that $P$ here is in millimetres, obtained as $P_"ratio" lambda_0$, so the ratio is dimensionless and invariant under the $30$ to $15$~GHz scaling.
 - *Electrical pillar height* $(H_"pillar" \/ lambda_0) sqrt(epsilon_r)$, and the same for the base layer.
-  - The reflection phase of a grounded dielectric slab is governed by its electrical height, not its physical height, so normalising by $lambda_0$ and by the refractive index $sqrt(epsilon_r)$ makes the feature scale-free and collapses the two independent variables into the one that matters.
+  - The reflection phase of a grounded dielectric slab is governed by its electrical height, not its physical height, so normalizing by $lambda_0$ and by the refractive index $sqrt(epsilon_r)$ makes the feature scale-free and collapses the two independent variables into the one that matters.
   - The base layer is included separately because it is a structural element whose thickness is not required to scale with the cell.
   - If it is held constant while the frequency halves, the stack is no longer a scaled copy of itself, and the feature has to expose that.
 - *Relative permittivity* $epsilon_r$ itself, which sets the $Q$ of the resonator and therefore how sharp the resonance is.
@@ -377,7 +377,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - Two checks confirm the identification.
     - The circular limit $a = b$ returns $(1\/2, 1\/2, 0)$, consistent with Sihvola's statement that a circle corresponds to a depolarisation factor of $1\/2$ @Sihvola1999.
     - The thin-strip limit $b -> 0$ returns $(0, 1, 0)$, consistent with the needle limit @Sihvola1999.
-  - Physically the behaviour is the expected one: for a pillar elongated along $a$, a field applied along $a$ is barely depolarised, so $N_a$ is small, while a field across the minor axis sees $N_b -> 1$.
+  - Physically the behavior is the expected one: for a pillar elongated along $a$, a field applied along $a$ is barely depolarised, so $N_a$ is small, while a field across the minor axis sees $N_b -> 1$.
   - The anisotropy of the cell enters through $N_a != N_b$ alone. In the source's notation the factors associated with the surrounding cavity cancel for a square lattice, so no anisotropy is contributed by the lattice itself @Zhang2015.
 - *Step 3: the resulting features.*
   - $epsilon_("eff,major")$ and $epsilon_("eff,minor")$, computed with $N_a$ and $N_b$ respectively.
@@ -395,7 +395,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
     align: (left, left, left, left),
     [*Feature*], [*Expression*], [*Units*], [*Purpose*],
     [`p_ratio`], [$P \/ lambda_0$], [--], [electrical size of the cell; coupling, grating lobes],
-    [`a_over_P`], [$a \/ P$], [--], [normalised ellipse size; locates the resonance],
+    [`a_over_P`], [$a \/ P$], [--], [normalized ellipse size; locates the resonance],
     [`fill_fraction`], [$pi a b \/ P^2$], [--], [dielectric loading of the cell],
     [`h_pillar_electrical`], [$(H_"pillar"\/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the pillar],
     [`h_base_electrical`], [$(H_"base"\/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the base],
@@ -426,7 +426,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - No dropout.
     - Don't really need redundant representation, and while it could be used for uncertainty estimations, that information comes from a deep ensemble.
     - Deep ensemble requires each member to be a well-trained deterministic function; dropout noise would confound the ensemble spread, bias each member toward underfitting, and make the calibration check meaningless.
-  - No batch normalisation.
+  - No batch normalization.
     - Its running statistics are estimated on the training distribution and misbehave on inputs far from it, which is precisely the extrapolation regime that matters here.
     - Inputs and outputs are z-scored instead, with the scaling fitted on the training folds only.
     - As the Network will be rather small learning issues which BN solves shouldn't arise.
@@ -438,7 +438,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - The passivity term is zero whenever $|hat(R)| <= 1$ and therefore cannot distort well-behaved predictions;
      - It only acts where the model would otherwise predict gain, a failure mode an unconstrained regression can exhibit near resonance.
      - Maybe redundant, i don't think model will predict gain outside of couple first epochs. And maybe even there not.
-  - $L_2$ regularisation is applied implicitly as decoupled weight decay in the AdamW optimiser rather than as a separate loss term, which is equivalent in effect but interacts better with the adaptive step size. Thus loss function above is only data loss.
+  - $L_2$ regularisation is applied implicitly as decoupled weight decay in the AdamW optimizer rather than as a separate loss term, which is equivalent in effect but interacts better with the adaptive step size. Thus loss function above is only data loss.
 - *Early stopping* on the validation loss, with each ensemble member allowed to stop at a different epoch.
   - The model is small, so checkpoints are cheap to retain.
 - *Hyperparameters* are tuned with Optuna @Akiba2019, which uses a define-by-run search space and pruning of unpromising trials.
@@ -469,9 +469,9 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
     - Cross-validation cannot supply this, because it says nothing about any individual input.
 - For design work the second is the one that matters:
   - the surrogate has to indicate which regions of the parameter space it has not learned, so that unverified proposals are not trusted and new simulations are directed where they are most informative.
-- The method used is a *deep ensemble*: $M = 5$ networks trained from independent random initialisations with independently shuffled data ordering, so that the ensemble members differ only in their starting point and the order in which they see the same data.
+- The method used is a *deep ensemble*: $M = 5$ networks trained from independent random initializations with independently shuffled data ordering, so that the ensemble members differ only in their starting point and the order in which they see the same data.
   $ mu(bold(x)) = 1/M sum_(m=1)^M f_m (bold(x)), quad sigma^2 (bold(x)) = 1/M sum_(m=1)^M (f_m (bold(x)) - mu (bold(x)))^2 $
-  This gives an epistemic uncertainty: it is small where the training data are dense and large where the model is extrapolating, which is exactly the behaviour required for active learning. It is preferred over Monte-Carlo dropout, which is cheaper but tends to produce overconfident intervals, and over a variational Bayesian network, whose tuning cost is not justified at this scale. #TODO pick some random paper on deep ensemble and cite it.
+  This gives an epistemic uncertainty: it is small where the training data are dense and large where the model is extrapolating, which is exactly the behavior required for active learning. It is preferred over Monte-Carlo dropout, which is cheaper but tends to produce overconfident intervals, and over a variational Bayesian network, whose tuning cost is not justified at this scale. #TODO pick some random paper on deep ensemble and cite it.
 - The uncertainty is propagated through the nonlinearity rather than approximated.
   - Since the design quantity is $Delta phi$, which is a function of all four predicted components, the ensemble spread is taken over $Delta phi$ computed from each member:
   $ sigma_(Delta phi) (bold(x)) = "std"_m [ angle(R_"minor"^((m)) dot R_"major"^((m))^* ) ] $
@@ -492,7 +492,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - Two further properties of PINNs work against their use here.
   - They are formulated for a single instance of a PDE, that is one set of boundary conditions and material parameters, whereas the requirement is a map over a five-dimensional parameter space.
   - And their training is expensive and sensitive to architecture, sampling and optimization settings, which would be paid for no benefit.
-- *What is adopted instead* is the approach used in electromagnetic surrogate modelling, where physical consistency comes from the prediction basis rather than from a PDE term.
+- *What is adopted instead* is the approach used in electromagnetic surrogate modeling, where physical consistency comes from the prediction basis rather than from a PDE term.
   - #TODO @Jensen2026
   - For lossless periodic structures the constraint is imposed by projecting the output onto a manifold that enforces energy conservation @Prehn2026.
   - The analogue here is the pair of measures already described: predicting complex reflection coefficients instead of wrapped phase, and penalizing $|R| > 1$ in the loss.
@@ -547,7 +547,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - `P_ratio` and `epsilon_r` carry the least coverage by design: they are fabrication choices rather than continuous design variables, so they are explored at a handful of discrete operating points instead of being swept.
 
 === Geometric validity
-- Not every simulated configuration is physically realisable.
+- Not every simulated configuration is physically realizable.
   - The ellipse major axis is rotated $45 degree$ relative to the array axes, so its axis-aligned bounding box has half-extent $sqrt((a^2 + b^2)\/2)$ with $b = a slash "ratio"$.
   - Requiring that box to stay inside the cell gives the largest usable semi-major axis
     $ a_max = P/2 dot sqrt(2)\/sqrt(1 + 1\/"ratio"^2) $
@@ -567,10 +567,10 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 ]
 
 === Coverage of the tuning variable
-- For a surrogate to learn the phase behaviour it must see `a` distributed across the interval where the response changes, not clustered at one end.
+- For a surrogate to learn the phase behavior it must see `a` distributed across the interval where the response changes, not clustered at one end.
   - The histograms below pool all ratios within a (P_ratio, epsilon_r) combination, since the question is how densely the tuning axis is covered for a given cell and permittivity, independently of which elongation produced each point.
 - The two heavily sampled combinations, $epsilon_r = 4.5$ and $epsilon_r = 7.5$ at `P_ratio = 0.4`, cover the interval continuously from 0.4 mm to above 2.5 mm.
-  - The histogram is not flat: the density falls towards large `a`, because the higher-ratio configurations reach the geometric limit earlier and contribute fewer points to the upper end.
+  - The histogram is not flat: the density falls toward large `a`, because the higher-ratio configurations reach the geometric limit earlier and contribute fewer points to the upper end.
   - This is a property of the geometry rather than of the sampling plan, and it is the reason the largest usable `a` differs between combinations.
 - The $epsilon_r = 7$ set is narrower and covers fewer ratios, so its upper `a` range is truncated relative to the other 0.4 cells. It is adequate to check whether the permittivity trend interpolates between 4.5 and 7.5, but not to train across the full interval on its own.
 - The `P_ratio = 0.5` cell is sampled at a single permittivity and a subset of ratios. It is a spot check on the larger cell rather than a coverage set.
@@ -578,16 +578,25 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 #grid(
   columns: (1fr, 1fr),
   gutter: 10pt,
+  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er4.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 4.]),
   figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er4.5.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 4.5.]),
-  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er7.5.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 7.5.]),
 )
 
 #grid(
   columns: (1fr, 1fr),
   gutter: 10pt,
-  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er7.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 7.0.]),
-  figure(image("../simulations/data/statistics/dataset/a_hist_P0.5_er4.5.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.5, $epsilon_r$ 4.5.]),
+  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er5.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 5.]),
+  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er6.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 6]),
 )
+
+
+#grid(
+  columns: (1fr, 1fr),
+  gutter: 10pt,
+  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er7.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 7.]),
+  figure(image("../simulations/data/statistics/dataset/a_hist_P0.4_er7.5.pdf", width: 100%), caption: [`a` coverage, `P_ratio` 0.4, $epsilon_r$ 7.5.]),
+)
+
 
 
 === Coverage of the aspect ratio
@@ -596,14 +605,23 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 #grid(
   columns: (1fr, 1fr),
   gutter: 10pt,
+  figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er4.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 4.]),
   figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er4.5.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 4.5.]),
+)
+
+#grid(
+  columns: (1fr, 1fr),
+  gutter: 10pt,
+  figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er5.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 5.]),
+  figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er6.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 6.]),
+)
+#grid(
+  columns: (1fr, 1fr),
+  gutter: 10pt,
+  figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er7.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 7.]),
   figure(image("../simulations/data/statistics/dataset/ratio_hist_P0.4_er7.5.pdf", width: 100%), caption: [`ratio` coverage, `P_ratio` 0.4, $epsilon_r$ 7.5.]),
 )
 
-- The dominant sets span the full 1.0 to 2.4 range in 15 steps.
-  - Coverage is not uniform across the range either: the low-ratio end carries more samples per value, since those configurations have the larger usable `a` interval and therefore more samples in it.
-- The sparse combinations are not uniform in `ratio` at all: $epsilon_r = 7$ covers four values and `P_ratio = 0.5` at $epsilon_r = 7.5$ covers one.
-  - For the surrogate this matters more than the raw sample count, because a combination sampled at a single ratio cannot teach the model how the response depends on elongation, only what it is at that one elongation.
 
 === Limitations of the dataset
 - *Low `a` carries little design information.*
@@ -632,7 +650,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - All `a` values of a geometry therefore go to the same side, and the group key is the full fixed-parameter tuple.
   - This is the mechanism that prevents leakage.
 - *Grouping and stratification do different jobs.*
-  - Grouping removes the correlation-induced optimism in the error estimate.
+  - Grouping removes the correlation-induced optimizm in the error estimate.
   - Stratification controls *how groups are distributed* across folds, so that each fold is compositionally similar to the others.
     - Fold-to-fold spread reflects the model rather than the accident of the split. (Given the nature of the dataset k-fold with $k=5$ doesn't suppress possibility of great split as on other problems).
     - It reduces the variance of the estimate, not its bias.
@@ -648,11 +666,12 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
       stroke: none,
       inset: (x: 6pt, y: 4pt),
       [*Stratum*], [*Composition*], [*Note*],
-      [`P0.4_er4.5`], [`P_ratio` 0.4, $epsilon_r$ 4.5], [largest cell, swept across all ratios],
-      [`P0.4_er5-6`], [`P_ratio` 0.4, $epsilon_r$ 5 and 6], [pooled: too few geometries separately],
+      [`P0.4_er4`], [`P_ratio` 0.4, $epsilon_r$ 4], [-],
+      [`P0.4_er4.5`], [`P_ratio` 0.4, $epsilon_r$ 4.5], [-],
+      [`P0.4_er5`], [`P_ratio` 0.4, $epsilon_r$ 5], [-],
+      [`P0.4_er6`], [`P_ratio` 0.4, $epsilon_r$ 6], [-],
       [`P0.4_er7`], [`P_ratio` 0.4, $epsilon_r$ 7], [-],
-      [`P0.4_er7.5`], [`P_ratio` 0.4, $epsilon_r$ 7.5], [largest cell, swept across all ratios],
-      [`P0.5_er4.5`], [`P_ratio` 0.5, $epsilon_r$ 4.5], [larger cell; DROPPED],
+      [`P0.4_er7.5`], [`P_ratio` 0.4, $epsilon_r$ 7.5], [-],
     )
   ]
 
@@ -669,18 +688,18 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - The data are divided into a training portion and a holdout, and the holdout is used only for the final evaluation after cross-validation and after the deep ensemble is trained.
   - Looking at it more than once turns it into a validation set, at which point its score stops being an estimate of generalisation error.
   - The split is therefore generated once, written to disk alongside the dataset, and treated as fixed thereafter. Both the holdout and the fold assignments record the seed, the grouping key and the strata used, so the partition is reproducible and auditable rather than an implicit consequence of the code.
-- *The resonance filter is a modelling choice, not a data-quality one.*
+- *The resonance filter is a modeling choice, not a data-quality one.*
   - The dataset carries a flag for whether the major-axis reflection has a notch inside the simulated band.
   - Such samples remain valid design points, but the phase slope is not a smooth function of geometry near a notch, so they are poor regression targets for the slope.
   - The filter is applied at split time rather than during dataset construction, so the full dataset stays intact on disk and the choice remains reversible.
-  - This is distinct from the case of a resonance that sits inside the swept `a` range and is too coarsely sampled to resolve: such sweeps produce phase curves that are not merely noisy but *systematically wrong*, because the unwrapping locks onto the wrong branch. That is a data-quality failure rather than a modelling choice, and it was the reason one of the earlier cells was removed from the dataset rather than filtered.
+  - This is distinct from the case of a resonance that sits inside the swept `a` range and is too coarsely sampled to resolve: such sweeps produce phase curves that are not merely noisy but *systematically wrong*, because the unwrapping locks onto the wrong branch. That is a data-quality failure rather than a modeling choice, and it was the reason one of the earlier cells was removed from the dataset rather than filtered.
   - Idea:
     - Data aren't filtered out at training - model needs to be able to somehow predict that the configuration will lead to resonance.
     - At design state we can compute $|R|$ and check it's value, even with large bias these predictions will probably have the $|R|$ should be small enough that resonance can detected.
     - Unfortunately from ensemble perforamce it's visible that even when the model has significant bias in the configurations with resonance the ensemble spread isn't necessary that larger.
 
-=== Normalisation
-- Inputs and targets are z-scored before training, so that the loss operates on quantities of comparable scale and the optimiser does not have to reconcile a feature measured in millimetres with one that is a dimensionless ratio.
+=== Normalization
+- Inputs and targets are z-scored before training, so that the loss operates on quantities of comparable scale and the optimizer does not have to reconcile a feature measured in millimetres with one that is a dimensionless ratio.
 - *Z-scoring is a fit, not a fixed transformation.*
   - It estimates a mean and a standard deviation from data, so it is subject to the same leakage argument as any other fitted step. Even though the leakage here is fairly small and often just accepted.
   - Fitting on a set that includes validation rows encodes the location and spread of those rows in the coefficients.
@@ -731,7 +750,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   where $N_"CV"$ is a statistic of the winning trial's per-fold stopping epochs — min, median or max, selected by `ENSEMBLE_EPOCH_SELECT` — and $m$ is `ENSEMBLE_EPOCHS_MULTIPLIER`.
 - The median is used, since the distribution is not bimodal and a median is not distorted by the single slowest fold.
 - *The multiplier is an empirical correction, not a principled constant.*
-  - If cross-validation and the ensemble were minimising the same quantity on the same amount of data, $m = 1$ would be correct.
+  - If cross-validation and the ensemble were minimizing the same quantity on the same amount of data, $m = 1$ would be correct.
   - They are not. Cross-validation stops on an MSE in standardised space, and a mean of squared errors is dominated by the samples with the largest residuals — which are precisely the resonance-crossing configurations. Those plateau early.
   - The bulk of the samples, which are far better behaved, would keep improving for considerably longer. So the recorded $N_"CV"$ is close to the *MSE* optimum but short of the *MAE* optimum.
   - The multiplier compensates for that gap. It is best read as "how much longer than the MSE optimum the model must be trained before its typical error stops improving".
@@ -764,7 +783,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - $1.2$ is measurably worse, which is the under-training the multiplier exists to correct.
   - $1.7$ shows the first signs of the opposite problem: the smallest member training loss improves while the largest gets worse, so the members are beginning to diverge through over-fitting rather than through data variation.
 - *A caveat on how the value was selected.*
-  - The multipliers were compared on the holdout, which strictly converts it into a validation set and makes the reported figures for the chosen value mildly optimistic.
+  - The multipliers were compared on the holdout, which strictly converts it into a validation set and makes the reported figures for the chosen value mildly optimiztic.
   - The clean alternative would be to select the multiplier from the cross-validation folds, by tracking a robust statistic of the per-sample error there and finding where it peaks.
   - Given that $1.3$, $1.4$ and $1.5$ are indistinguishable within noise, the practical consequence is small, but the holdout was consulted more than once and that should be stated rather than implied.
 
@@ -817,8 +836,8 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
   - That the standard deviation of a bootstrap ensemble is not a calibrated prediction uncertainty, although it correlates with it and can be calibrated afterwards, is documented by @Hirsch2022. That deep ensembles do not necessarily improve calibration, and depend on subtle trade-offs, is shown by @Rahaman2021.
 
 === Interpretation of Surrogate Statistics
-- The phase error is smallest at low `a` and grows towards the largest values
-  - So extrapolation towards the edge of the swept interval is weaker than interpolation in the middle.
+- The phase error is smallest at low `a` and grows toward the largest values
+  - So extrapolation toward the edge of the swept interval is weaker than interpolation in the middle.
   - Per histogram in the dataset sections it's clear that the number of samples at the maximal values of a drops of dramatically.
   - Only high ratios are able to reach high values of `a`.
 - Some configurations perform markedly worse
@@ -856,11 +875,407 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
 
 #align(center)[
   #figure(
-    image("../simulations/data/statistics/model/plot_error_vs_a.pdf", width: 82%),
+    image("../simulations/data/statistics/model/plot_phi_vs_a.pdf", width: 82%),
     caption: [Surrogate model perforamce in relation to `a` computed per starta],
   )
 ]
 
+
+#pagebreak()
+
+
+#pagebreak()
+= Unit Cell Design Selection
+- #TODO how we pick unit cells to achieve whole coverage 
+- problems of stability, and such.
+
+= Inverse Design of the Unit Cell
+
+The surrogate predicts the response of a given geometry, and thus enables to run optimization to achieve every needes phase delay and ensude correct $Delta phi$.
+However, surrogate model has some error, while it's small there is no reason not to go with best possible geometry in the design process. 
+This section describes how a surrogate proposal is turned into back into a geometry validated by CST.
+In short geometric paramters from the surrogate model are used to seed an optimizer which uses CST in it's backend. 
+Optimizer will then optimize design to achieve perfect $Delta phi$ and $phi$.
+
+== The Problem the Search Solves
+- Array synthesis fixes two numbers for every element: an ideal reflected phase $phi_"ideal"$, and the polarization requirement $Delta phi_"ideal" = 90 degree$.
+- The surrogate is asked for a geometry realizing both, and answers with a *proposal*: a seed $(a, "ratio")$ together with its own predicted $phi$ and $Delta phi$ for that seed.
+- The proposal is not the answer.
+  - It is the output of a regression whose error is of order $1 degree$ RMS in the calibrated region ($epsilon_r = 4.5$) and markedly worse in the elongated, high-permittivity corner.
+  - The seed is therefore expected to miss the target by roughly the model's own error, and that miss is precisely what has to be removed.
+  - The target the search works toward is always the *ideal*, never the surrogate's prediction of the seed. The surrogate supplies a starting point; it does not supply a specification.
+- The miss cannot be corrected by querying the surrogate again, because the surrogate is the thing being corrected.
+  - A search run on the model alone converges to the geometry where the model is self-consistent, which is not the same as the geometry where the physics is right.
+  - Every geometry that is accepted as a result therefore has to be evaluated in CST.
+- This fixes the cost structure, and the cost structure is the actual design problem.
+  - A final array holds hundreds of elements, each needing its own target, so a procedure needing tens of full-wave solves per element is not usable.
+  - The algorithm is consequently built around one objective: end on a verified geometry while spending as few solves as possible.
+  - The budget is capped at `MAX_RUNS_PER_TARGET` $= 24$ solves per target, and in practice far fewer are used.
+
+== The Residual System
+- The two quantities of interest are packaged into a residual vector, ordered $Delta phi$ first and $phi$ second:
+  $ bold(r)(bold(x)) = vec(
+      "wrap"_(180)(Delta phi (bold(x)) - Delta phi_"ideal"),
+      "wrap"_(180)(phi (bold(x)) - phi_"ideal"),
+    ) $
+  where $bold(x) = (a, "ratio")$ and $"wrap"_(180)$ maps an angle into the half-open interval from $-180 degree$ to $+180 degree$.
+- The wrap is essential rather than cosmetic.
+  - Phase is only defined modulo $360 degree$, so a raw difference of $359 degree$ is a miss of $1 degree$, and a residual left unwrapped would report the reverse.
+  - Wrapping keeps the residual continuous through resonance, which is exactly where the response moves fastest and where the search is most likely to be operating.
+- The two components are not comparable in raw degrees, and a step that trades one against the other needs a common currency. The residual is therefore normalized by an acceptance tolerance per component:
+  $ C(bold(x)) = (Delta phi_"res" \/ Delta phi_"tol")^2 + (phi_"res" \/ phi_"tol")^2 $
+  with $Delta phi_"tol" = phi_"tol" = 0.25 degree$ at present.
+- The cost $C$ is dimensionless and reads directly as a squared number of tolerance units.
+  - A point is accepted as converged when each component is within its own tolerance, which corresponds to $C <= 2$.
+  - Using $C <= 2$ as the criterion rather than a single scalar threshold matters: a scalar would allow one component to sit far outside tolerance while the other is exact, which for a polarization-converting cell is not an acceptable design.
+- The tolerances are not arbitrary.
+  - They are set well below the surrogate's own $1 degree$ RMS error, deliberately: the point of the CST stage is to obtain an accuracy the surrogate cannot reach, so the acceptance limit must be finer than the model it is verifying.
+  - Tightening them is not free. As shown below, the tolerance also enters the sizing of the search box, so a stricter acceptance criterion simultaneously makes the search more cautious per step.
+
+== The Jacobian by Finite Differences
+- The response is a black box, so the derivative has to be measured rather than differentiated. Each column of the Jacobian is a forward difference along one geometry axis:
+  $ J[:, j] approx (bold(r)(bold(x) + h_j bold(e)_j) - bold(r)(bold(x))) \/ h_j $
+- This costs two additional CST solves per target, one per axis.
+  - Together with the reference point that is three samples for the six numbers in a $2 times 2$ Jacobian plus a constant offset, so the system is over-determined and is solved by least squares rather than by exact differencing.
+  - The fit is abandoned with an explicit error if the two difference directions come out collinear, because a singular Jacobian carries no usable direction information and any step derived from it would be meaningless.
+- The probe distance $h_j$ is chosen in two regimes.
+  - On the first pass there is no sensitivity information at all, so the probe falls back to the smallest box, $(0.020, 0.020)$.
+  - After a rejected step the probe moves out to the current box half-widths, that is to the edge of the region the following step will actually traverse.
+  - The reasoning is that a secant is only a good approximation of a derivative over the interval it was measured across, and the relevant interval is the one the step is going to cover. Measuring the slope over the traverse distance is the honest choice.
+- A central difference is not used.
+  - It would double the solve cost for a second-order accuracy gain that is not the binding error; the surrogate's own $1 degree$ error dominates the finite-difference truncation error at these step sizes by a wide margin.
+
+== The Step Itself
+- Given a Jacobian, the step that zeroes the residual under the linear model is the solution of a $2 times 2$ linear system:
+  $ J bold(d) = -bold(r) $
+- Because the system is square, both residuals are driven to zero in a single move provided the linear model holds over that distance. This is what makes the method affordable: two solves to measure the Jacobian, one solve to test the resulting step, and the residual is gone.
+- The exact solve is abandoned when the Jacobian is close to singular, that is when $op("cond")(J) > 10^6$. There a damped least-squares step is taken instead:
+  $ (J^T J + lambda I) bold(d) = -J^T bold(r), quad lambda = 10^(-6) max(op("tr")(J^T J), 1) $
+- The near-singular case has a physical meaning worth stating, because it is not a numerical accident.
+  - It occurs when the two geometry axes push $phi$ and $Delta phi$ in nearly the same direction, so the two rows of the Jacobian are almost parallel.
+  - Geometrically, that means the cell can be moved in a way that changes the absolute phase a great deal while barely touching the inter-axis offset, or the reverse, and the exact solution to that demands an enormous excursion.
+  - The damping shortens the step into the direction the data actually supports and leaves the remainder for the next stage.
+  - It is reached rarely, because the whole point of using an elliptical cross-section is that $a$ and $"ratio"$ act on the two quantities differently.
+
+== First Derivatives Are Sufficient Here
+- The system has two unknowns and two residuals, and both residuals are wanted at zero. That is a root-finding problem, not a minimization problem, and the distinction is what makes first derivatives enough.
+  - A minimization step needs curvature, because it is trying to locate the bottom of a bowl and a slope alone cannot say where the bottom is.
+  - A root-finding step on a square system does not: the linear model $bold(r) + J bold(d) = 0$ already has a unique solution, and that solution is exactly the point where both residuals vanish under the model.
+  - Multiplying the square system by $J^T$ gives the normal equations of a least-squares fit, so the two formulations agree here. Working with the square system directly is simply the cheaper way to write the same answer, and it needs no second derivative to form.
+- The curvature information is not discarded, it is supplied differently.
+  - It enters through the trust region: the box says how far the first-order model may be believed, and the box shrinks when it turns out to be believed too far.
+  - This is a coarser instrument than an explicit curvature term, but it is the only one available when the response is a black-box full-wave solve and the second derivative would cost another two solves per stage to estimate.
+  - #TODO cite a standard reference for trust-region methods (Nocedal and Wright, or the trust-region discussion in @Forrester2008).
+
+== Why a Trust Region at All
+- The step derived above is only as good as the linear model it came from, and there are three separate reasons that model can be wrong. The box is a single instrument that answers all three.
+- The first is the one that motivates a length limit most directly: the exact solve has no notion of distance.
+  - $J bold(d) = -bold(r)$ returns whatever vector happens to zero the residual under the linear model, and that vector can be arbitrarily long for two reasons, both of which occur here.
+  - A large residual makes the step proportionally long, and the seed residual is expected to be of the order of the surrogate's error, so the first step of every run is the longest one it will take.
+  - A near-singular Jacobian makes the step long even for a small residual, because the two rows nearly agree and the solution has to travel a long way to produce a small differential effect.
+  - A long step is not merely wasteful. It is evaluated against a model whose accuracy degrades with distance, so the longer the step, the less its prediction means.
+- The second is the surrogate's own error.
+  - The measured residual is not the true residual; it carries roughly $1 degree$ of noise per component.
+  - A step that zeroes the measured residual therefore zeroes it only to within that noise, and no longer step can recover precision the measurement does not contain.
+  - This is the same argument that sets the tolerance below the noise, seen from the other side: the budget is a statement about how much phase movement is worth trusting, and past a couple of noise widths the linear model is interpolating between measurements it cannot resolve.
+- The third is the curvature of the response, and it is the strongest of the three.
+  - Both $phi$ and $Delta phi$ vary on the scale of a resonance, and the search operates in the region where the reflection phase is swinging fastest.
+  - Over a short interval the response is close to its tangent plane. Over a long one it is not, and the tangent plane's prediction of where the residual reaches zero becomes progressively more optimistic.
+- Making the box a single instrument is a deliberate simplification.
+  - A length limit handles the unbounded solve.
+  - Expressing that limit in tolerance units handles the noise floor automatically, because the budget is then a small multiple of the model's own uncertainty rather than a length in millimetres chosen by hand.
+  - Halving the limit when a prediction fails handles the curvature, by locating the radius empirically instead of assuming it.
+  - Three separate mechanisms would mean three sets of constants to calibrate. One box with one budget and one shrink factor means two.
+
+== Keeping the Step Inside the Box
+- The step is then scaled so that it fits inside a box centered on the current point:
+  $ bold(d) arrow.l (bold(d)) / (max_j (|d_j| \/ h_j)) quad "when" max_j (|d_j| \/ h_j) > 1 $
+- The scaling divides the *whole* step by a single number, so its direction is untouched. Only its length changes.
+  - Per-axis clipping would instead shorten each component independently, which rotates the step.
+  - The direction is the part the Jacobian actually determined: it encodes the ratio in which $a$ and $"ratio"$ must move to trade $phi$ against $Delta phi$. Rotating the step destroys that ratio, and a step with the wrong ratio does not zero either residual even under the linear model it was derived from.
+  - Scaling preserves the ratio exactly, so the clamped step is still the linear model's own answer, just delivered over a shorter distance.
+- The clamp only ever shortens. A step already inside the box is passed through unchanged, so a well-conditioned, well-scaled Jacobian is not penalized.
+
+== How the Box Is Sized
+- The initial box is derived from the Jacobian, so the search's first move is already scaled to the physics of the region it starts in:
+  $ h_j = op("clip")(B \/ norm(J_"norm"[:, j]), h_j^"min", h_j^"max"), quad J_"norm" = op("diag")(Delta phi_"tol"^(-1), phi_"tol"^(-1)) J $
+  with $B = 8$ tolerance units of budget.
+- The normalization is what makes a column norm meaningful here.
+  - The two rows of $J$ carry different physical units: the first row, the $Delta phi$ residual, is in degrees of differential delay per millimetre, and the second row, the $phi$ residual, is in degrees of offset per millimetre.
+  - Dividing each row by its own tolerance puts the whole matrix into tolerance units, so a unit step along axis $j$ moves the objective by $norm(J_"norm"[:, j])$ tolerance units, and the two rows become comparable.
+- Inverting that relation gives the half-width that spends exactly the budget, which is where the rule comes from.
+  - A sensitive axis has a large column norm and therefore a small box: the response moves fast, so a small geometry change already uses up the budget.
+  - A flat axis has a small column norm and therefore a large box, capped at `BOX_MAX_*` because past that point the limit is no longer the linearization but the surrogate's own error.
+  - A completely flat axis, with a zero or non-finite norm, is assigned the maximum width rather than triggering a division by zero.
+- The lower clamp exists for a different reason: the search has to be able to express a correction at all, so the box is never allowed below $(0.020, 0.020)$.
+- Since both tolerances are currently equal to $0.25 degree$, the formula collapses to a form that is easier to read in degrees:
+  $ h_j = op("clip")(B dot "tol" \/ norm(J[:, j]), h_j^"min", h_j^"max") $
+  so the box edge is the distance at which the linear model predicts $B dot "tol" = 2 degree$ of phase movement.
+- Two consequences follow that are easy to miss.
+  - The half-width is proportional to the tolerance. Halving the tolerance from $0.5 degree$ to $0.25 degree$ halves the physical size of the box, so the search becomes both stricter in what it accepts and more conservative in how far it moves per stage. A run that converged under the looser tolerance may need more stages under the tighter one.
+  - The budget is a single global constant rather than something evaluated per geometry, because only a single RMS figure is available for each output and not a dense error surface. Per-geometry sizing would need a spatial error model the ensemble does not currently provide.
+- With $B = 8$ and a calibrated spread of about $1 degree$, the box edge corresponds to roughly two standard deviations of predicted movement. That is a defensible reading of the budget: trust the linearization out to where it predicts about twice the model's own uncertainty, and no further.
+
+== Why the Box Contracts on Failure
+- Stated in plain terms, the situation the mechanism handles is this: the search asked the linear model how far to move, moved that far, and the result was no better than where it started. Something about the request was wrong, and the only question is what.
+  - The direction cannot be blamed confidently, because the Jacobian was measured at the starting point and the measurement is not obviously broken.
+  - The distance can be blamed, because the model's accuracy is known to degrade with distance and nothing else in the procedure was assuming anything about distance.
+  - So the response is to distrust the distance, and to distrust it by an amount that is guaranteed to be a real reduction rather than a marginal one.
+- The linear model $bold(r)(bold(x) + bold(d)) approx bold(r) + J bold(d)$ is a local statement: it is accurate only within some radius, and that radius is unknown in advance.
+  - The step is derived by pretending the model holds exactly out to $bold(d)$, which is an assumption, not a fact.
+  - The clamp already prevents the step from leaving the box, so the assumption under test is a bounded one: *the linear model is good enough somewhere inside this box*.
+  - If the resulting candidate comes back with a cost no better than the current point, the assumption was false at that distance. The model over-predicted the improvement available.
+- It is worth being precise about what the failure does and does not say.
+  - It says nothing about the sign of the step. The Jacobian still has the right general shape, and the direction it proposed is still a direction in which the residuals change, just not by the amount predicted.
+  - It says nothing about the target being unreachable either. A single failed stage in one region is compatible with the target being perfectly attainable from a slightly different starting point.
+  - What it does say is that the true response has curved away from its tangent plane by enough that the tangent plane's prediction of a decrease is no longer true. The distance at which that happened is an upper bound on the radius of validity.
+  - That is the entire content of the failure: a bound on a radius. So the response is to act on the radius, which is the one quantity the failure informs.
+- Halving is the smallest response that is guaranteed to be a genuine reduction and still cheap to reason about.
+  - It is not derived from the observed error; the size of the miss could in principle be used to fit the radius more finely. That is deliberately not done, because the surrogate's own $1 degree$ noise is comparable to the miss, so a finely fitted radius would be fitting noise.
+  - A conservative factor keeps the estimate on the safe side. Over-shrinking costs stages; under-shrinking costs repeated failures.
+  - The factor is a single constant, `BOX_SHRINK`, so the whole behavior is one number to tune rather than a formula with free parameters.
+- The alternative, a line search, keeps the radius and searches along the direction for a better step length. Both are answers to the same failure; the reduction is chosen here for two reasons.
+  - A line search presumes the direction is right and only the length is wrong. That presumption is reasonable when the model is a good local approximation, and unreasonable when it is not, which is exactly the situation being handled.
+  - Halving the box also halves the probe distance, so the Jacobian is re-measured over a shorter interval. The re-measurement improves the slope estimate and the direction together, which a line search along a stale direction cannot do.
+- There is a second, more concrete reason specific to this response, and it is the one that matters physically.
+  - The phase curve is strongly curved close to resonance. A secant measured across a long interval is a poor estimate of the local slope there, because the interval spans a meaningful part of the curvature.
+  - Halving the box halves the probe distance, so the secant is taken where the curve is closer to straight. The measured slope then describes the region the next step will actually traverse, which is the only region whose slope matters.
+  - This is why the shrink is tied to the box and not merely to the step length: the box sets the probe distance, and the probe distance sets the quality of the slope.
+- What the two live targets do and do not demonstrate is worth stating plainly, because it bounds how much of this section is verified rather than argued.
+  - Both targets converged in a single stage, so the shrink path was not exercised by either run. Everything above about contraction is derived from the code and from the geometry of the problem, not from an observed rejection.
+  - What the data does show is that the slope is region-dependent. The $a$ column of the Jacobian is $-292.8$ on the $45 degree$ target and $-273.5$ on the $30 degree$ one, a difference of about seven percent for the same nominal geometry change.
+  - That seven percent is the quantity the shrink-and-re-measure mechanism exists to track. A search that measured the Jacobian once and reused it would carry that error through every subsequent stage, and the error grows as the step lengthens. Re-measuring after a shrink keeps the slope current over the interval actually being used.
+  - The failure mode is therefore plausible rather than hypothetical: it is the same curvature that produces the seven percent, extrapolated past the radius where the tangent plane is still a fair description.
+- The rejection test is applied to the candidate against the current point, not against the best point seen so far.
+  - This matters because the two can differ. A stage can be accepted, moving the iterate to a slightly better point, while the best point remains an earlier one.
+  - Comparing the candidate against the current point asks the question the shrink logic needs answered: did the linear model, expanded *here*, deliver an improvement? Comparing against the best point would instead ask a question about the whole history, and a candidate that improves on the current point but not on the best one would then be misread as a model failure and trigger a spurious shrink.
+- Shrinking the box is not the same as lowering `BOX_BUDGET_TOL`.
+  - The budget is a statement about how much phase movement the surrogate's linearization can be trusted over; it is a property of the model.
+  - A shrink is a statement that the current linearization failed *inside* that budget; it is evidence of curvature the linear model cannot represent, not evidence that the budget was set wrong.
+  - Conflating the two would mean permanently distrusting the model after a single bad step in one corner of the space. The shrink is local and forgotten as soon as the search moves; the budget is global and applies everywhere.
+- The box is also not refitted from the new Jacobian after a shrink.
+  - `box_half_widths` is applied only on the first pass, and thereafter the box evolves by halving alone.
+  - This is deliberate. The box is a statement about the radius over which the surrogate's proposal can be trusted, and that radius is a property of the model in that region, not of the local slope.
+  - Recomputing it from the shrunken Jacobian would grow the box straight back out whenever the new slope happened to be flat, defeating the shrink entirely. A flat slope means a small column norm, which means a large half-width, so the refit would immediately undo the reduction the failure just justified.
+  - Keeping the two mechanisms separate also keeps them interpretable. The box records accumulated evidence about curvature; the Jacobian records the current slope. Mixing them into one quantity would leave neither readable.
+- Failure is not free, and the accounting differs by failure kind.
+  - A step that lands outside the designer grid is caught *before* the solve, so it costs nothing beyond the two re-probe solves.
+  - A step that is inside the grid but does not reduce the cost costs the wasted candidate solve plus the two re-probes, that is three solves.
+  - This asymmetry is why the grid check is placed before the solve rather than after. The grid check is free and the solve is not, so the cheap test is done first.
+- Shrinking terminates. `_shrink` returns nothing once the box would drop below `BOX_MIN_*`, and the caller then stops with the reason `box collapsed` rather than looping on steps too small to mean anything.
+  - Since the box halves each time and the `a` width spans a factor of only about $12$ between `BOX_MIN_DA_MM` and `BOX_MAX_DA_MM`, just a handful of shrinks are available before collapse.
+  - A target that keeps failing therefore dies quickly instead of consuming the whole budget.
+  - Collapse is a meaningful outcome rather than a failure of the code. It reports that the search could not find a radius, anywhere down to the smallest one it can express, in which the linear model predicts an improvement that survives the solve. For this response that is real evidence about the region, not an artifact of the stopping rule.
+
+== One Pass Through the Loop
+- Putting the pieces in order makes the control flow readable as a sequence of questions, each with a single answer and a single consequence:
+  - *Is the Jacobian known?* If not, two probes are solved and the matrix is fitted. On the very first pass the box is also sized here, because the sensitivity needed to size it has only just become available.
+  - *What step does the model propose?* The square system is solved exactly, or with damping if the matrix is close to singular.
+  - *Is the step inside the box?* The clamp answers this by construction, shortening the step along its own direction if not. This test cannot fail, which is why it is not a branch.
+  - *Is the step large enough to be meaningful?* If both components are below the rounding resolution, the search has run out of representable moves and stops.
+  - *Is the candidate on the designer grid?* If not, the box is halved and the Jacobian dropped, and the stage ends without a solve. The grid is a constraint on where the search may go at all, so there is nothing to learn from evaluating a point outside it.
+  - *Does the candidate actually improve on the current point?* This is the only question that requires a solve to answer, and the only one whose answer is not known in advance. A no triggers the shrink; a yes advances the iterate.
+  - *Is the best point within tolerance?* Checked after every solve, so the loop exits the moment any evaluated geometry is good enough.
+- Two features of that ordering are deliberate.
+  - The cheap tests come first. Grid membership costs nothing, a solve costs about ten seconds, so the free test is placed before the expensive one. A stage that dies on the grid never pays for a solve.
+  - The Jacobian is discarded whenever the box changes, not merely when a step is rejected. A shrink invalidates the measurement because the probes were taken at the old distance; keeping the matrix would mean computing a step from a slope measured over an interval the search has just declared untrustworthy.
+- The loop therefore alternates between two kinds of work: measuring, which costs two solves and produces a slope, and testing, which costs one solve and produces evidence about whether that slope was worth anything at that distance. Nothing else in the procedure is doing anything more subtle than that.
+
+== A Worked Stage, in Numbers
+- The description above is easier to trust once one stage has been followed through with real solver output. The numbers below are taken from the first live run of the pipeline, on the $phi = 45 degree$, $Delta phi = 90 degree$ target at $h = 9.40$~mm and $epsilon_r = 4.5$.
+- The surrogate proposes a seed of $a = 1.7350$~mm and $"ratio" = 1.7425$, which solves to $phi = 45.485 degree$ and $Delta phi = 91.020 degree$.
+  - Both residuals are outside the $0.5 degree$ tolerance that was in force at the time: $bold(r) = (1.020 degree, 0.485 degree)$, with the offset residual listed first.
+  - The miss is of the order of the surrogate's own quoted accuracy, which is the expected division of labor. The surrogate supplies a starting point good enough that the local linearization is already valid there, and the solver supplies the rest.
+- Two probes are then solved to measure the Jacobian, one per axis, each $0.020$ away from the seed.
+  - Moving $a$ by $+0.020$~mm moves $Delta phi$ by $-1.069 degree$ and $phi$ by $-5.857 degree$.
+  - Moving $"ratio"$ by $+0.020$ moves $Delta phi$ by $+2.171 degree$ and $phi$ by $+2.248 degree$.
+- Dividing by the probe distance gives the matrix, rows $(Delta phi, phi)$ and columns $(a, "ratio")$:
+  $ J = mat(-53.4, 108.5; -292.8, 112.4) quad "degrees per mm and per unit of ratio" $
+- Three features of that matrix are worth reading off, because they are what the rest of the machinery responds to.
+  - The two columns point in clearly different directions, so the matrix is well conditioned, with $op("cond")(J) approx 4$. The damped branch is nowhere near being reached on this target, which is the typical situation.
+  - The asymmetry is in the row magnitudes. The absolute phase responds to $a$ about five and a half times more strongly than the inter-axis offset does, while both outputs respond to $"ratio"$ with almost the same strength, about $110 degree$ per unit.
+  - That mismatch is why a single axis cannot finish the job, and it is worth following through. Both entries of the $a$ column are negative, so advancing $a$ alone does move both residuals toward zero. But the amounts disagree: zeroing the offset residual needs $Delta a = 1.020 \/ 53.4 = 0.019$~mm, and that same move would overshoot the phase residual by $0.019 dot 292.8 = 5.6 degree$. The two outputs want different amounts of the same move. Only a second axis, whose column points elsewhere, can supply the difference. This is the whole reason for solving a coupled system rather than tuning one variable at a time, and it is the quantitative form of the argument for an elliptical cross-section.
+- Solving $J bold(d) = -bold(r)$ gives $bold(d) = (-0.0024 "mm", -0.0106)$.
+- The sensitivity rule asks for half-widths of $(0.0134 "mm", 0.0256)$ here, but the $a$ width is floored at `BOX_MIN_DA_MM`, so the box in force is $(0.020, 0.0256)$.
+  - The step therefore consumes about an eighth of the box along $a$ and about two fifths along $"ratio"$, and the clamp does nothing. The raw step is taken unchanged.
+  - The flooring is worth noticing. On this target the rule wanted a box *smaller* than the search permits, which is a statement that the response is locally sensitive enough that even the minimum usable correction already moves the outputs appreciably.
+- The candidate solves to $phi = 44.968 degree$ and $Delta phi = 89.981 degree$, a residual of $(-0.019 degree, -0.032 degree)$, and the search stops.
+  - The linear model predicted a residual of exactly zero. It missed by about $0.03 degree$, roughly one sixteenth of the tolerance, which is the surrogate's own noise rather than the linearization's error.
+  - That is the good case, and it is the common one in a well-behaved region. The box and its contraction exist for the other case, discussed above: a stage where the linearization turns out to have been believed too far.
+
+== Best So Far, Not Latest
+- The search keeps the best point it has seen, not the most recent one, and it reports that point as the result.
+  - The iterate can be made worse: a step may be accepted only because it improves slightly, and a later step from there may be worse than a point passed through two stages earlier.
+  - Since every candidate has already been solved, keeping the best costs nothing and guarantees the result is never worse than the seed.
+- This interacts with convergence correctly: the converged test is applied to the best point, so the search stops as soon as *any* evaluated geometry satisfies the tolerance, even if the current iterate is elsewhere.
+
+== The Designer Grid Is a Separate Constraint
+- The box is local, centered on the current point, and derived from the Jacobian. The grid is global, and comes from what the surrogate dataset covered and what the printer can physically make:
+  $ A_"min" <= a <= A_"max", quad "ratio" >= "RATIO_FLOOR", quad "ratio" <= "RATIO_MAX", quad b = a \/ "ratio" >= B_"min" $
+- These are unrelated kinds of constraint and they fail for different reasons.
+  - A box violation means the step was too long. It is handled by the clamp and can never actually occur, because the clamp enforces it by construction.
+  - A grid violation means the step, however short, walked off the region where either the model or the printer is valid. Shortening the step does not necessarily help, but it does move the target back toward the interior, so the same shrink-and-retry response is used.
+  - The realistic violation in this design space is $b$: pushing $"ratio"$ up while holding $a$ drives the semi-minor axis toward the printability floor, which is precisely the conflict between a large inter-axis offset and a printable pillar.
+- Because the clamp guarantees the box constraint, the out-of-bounds test in the loop can only ever be reporting a grid violation. The two are checked separately for that reason.
+
+== What the Search Costs
+- The solve budget is accounted per role, which is what makes the cost of each stage visible in the run log:
+  - one seed solve,
+  - two probe solves per Jacobian estimate,
+  - one solve per candidate step, whether it is accepted or rejected,
+  - plus verification solves, which are recorded separately and do not count toward the search.
+- A clean stage therefore costs three solves and a rejected step costs three more. The full budget of $24$ allows a seed, an initial Jacobian, and roughly seven candidate steps with the accompanying re-probes, which is generous for a two-dimensional problem.
+- The first live run of this pipeline converged on a $phi = 45 degree$ target in four solves over two stages, ending at $a = 1.733$~mm and $"ratio" = 1.732$ with residuals of $0.03 degree$ and $0.02 degree$.
+- Every solved geometry is written to a store keyed by its geometry, so a repeated run reuses earlier results as cache hits instead of re-solving. This is what makes iterating on the tolerances affordable.
+
+== Stopping Conditions
+- The loop terminates for one of a small number of reasons, each recorded explicitly so a failure can be diagnosed rather than guessed at:
+  - `converged`: the best geometry satisfies both tolerances.
+  - `stage limit`: `MAX_STAGES` $= 3$ iterations were used without convergence. This is the most likely reason for a near miss, and raising the limit is the first thing to try before concluding a target is unreachable.
+  - `solve budget exhausted`: the cap of $24$ solves per target was hit.
+  - `no in-bounds probe point`: the current geometry sits on a grid boundary, so no forward difference can be formed.
+  - `jacobian failed`: the two probe directions were collinear.
+  - `step below resolution`: both step components fell under $(0.002, 0.002)$, that is below what the four-decimal geometry rounding can express meaningfully.
+  - `box collapsed`: the box shrank past `BOX_MIN_*` while the residual was still not decreasing.
+- The distinction between the last two and the rest is worth keeping in mind when reading results. They are the only outcomes that indicate the target itself may be unreachable rather than the search having run out of room; the others are budget questions.
+
+== Summary of the Procedure
+```text
+solve the seed; if it is within tolerance, stop
+
+for stage in 1..MAX_STAGES:
+    if the Jacobian is unknown:
+        probe (a + h_a, ratio) and (a, ratio + h_r)     2 solves
+        fit J by least squares over the three points
+        on the first pass only: size the box from J
+
+    d = solve(J, -residual)                 exact, damped if cond(J) is huge
+    d = d / max_j(|d_j| / h_j)              scale along its own direction
+    if |d| is below resolution: stop
+
+    candidate = current + d
+    if candidate is off the designer grid:  halve the box, drop J, retry
+    solve candidate                         1 solve
+    best = whichever of best and candidate is better
+    if best is within tolerance: stop
+    if candidate is not better than current: halve the box, drop J, retry
+    current = candidate
+```
+- The three ideas the procedure rests on are worth naming once more, because each of them answers a question the naive version of this loop would get wrong.
+  - The Jacobian is measured, not assumed, so the search adapts to whichever region it starts in rather than to an average over the space.
+  - The step is scaled rather than clipped, so the trade between the two geometry axes that the Jacobian measured is preserved.
+  - The box is sized from the model's sensitivity and halved only on evidence of failure, which is the substitute for the curvature information a black-box solve cannot supply.
+
+#pagebreak()
+= Angle of Incidence
+
+- Everything up to this point was done at normal incidence.
+  - The unit cell was characterized with a single pair of Floquet ports at $theta = 0$.
+  - The search then solved for $(a, "ratio")$ that produce $Delta phi = 90 degree$ under that one condition.
+- A reflectarray is not illuminated at normal incidence.
+  - The feed sits at a finite distance, so the ray to the center of the aperture and the ray to its rim arrive at different angles.
+  - The largest incidence angle is fixed by the focal ratio, $theta_"max" approx arctan(D / (2 f))$ for aperture diameter $D$ and focal length $f$.
+  - A focal ratio of $1.0$ gives $theta_"max" approx 27 degree$, a ratio of $0.5$ gives $45 degree$, and $0.4$ gives $51 degree$.
+- So a cell that is perfect at $theta = 0$ is used, over most of the aperture, at an angle it was never designed for.
+  - What that does to the design, and what can be done about it, is the subject of this section.
+
+== What Changes When the Cell Is Tilted
+
+- One convention has to be fixed before any of this is compared with a simulation, because the literature does not agree on one.
+  - Here $theta$ and $phi$ are two independent tilts: $theta$ tilts the incidence direction towards the $x$ axis, $phi$ towards the $y$ axis.
+  - This is deliberately not the azimuth sweep used in much of the metasurface literature, where the incidence plane rotates about the normal at fixed $theta$.
+  - The two agree at $theta = 0$, and the difference matters as soon as both are non-zero, so the convention has to be stated whenever a number is quoted.
+- Tilt enters through two different mechanisms, and only the first of them is a property of the cell.
+  - Geometrically, the wave now travels through the pillar at an angle, so the effective path length through the material changes, and it changes differently for the two polarizations.
+  - Electromagnetically, the reference impedances of the two polarizations stop being equal, which changes how the measured data has to be interpreted.
+- The first mechanism is what the thesis cares about physically: both $phi$ and $Delta phi$ drift as $theta$ grows, and they drift at different rates, so a design that is correct at $theta = 0$ is not correct at $theta = 30 degree$.
+- Every ellipse is rotated by $45 degree$ in the array plane, so the cell's principal axes are the diagonals of the array grid, not its axes.
+  - A linearly polarized feed aligned with an array axis therefore splits its power equally between the two principal axes.
+  - That equal split is exactly what the conversion needs: two modes of comparable amplitude whose reflection phases differ by $90 degree$.
+- Because the principal axes are the diagonals, the two diagonals are also the cell's mirror planes.
+  - Cross-polarized reflection therefore vanishes exactly on the diagonals, at any incidence angle, by symmetry alone.
+  - It is largest along the axes, that is at $phi = 0 degree$ and $phi = 90 degree$.
+  - This is a statement about the geometry of the cell, not an assumption about how the incident wave happens to be oriented.
+- Away from those planes the $2 times 2$ reflection matrix expressed in the cell's own axes is full.
+  - Rotating it into any other basis is always a valid change of basis and costs nothing.
+  - What fails is assuming the matrix is diagonal in the first place.
+- Carrying the full matrix costs no extra solves.
+  - One solve with both Floquet modes excited yields all four $S$-parameters.
+  - Reciprocity makes the matrix symmetric, $S = S^"T"$, at every angle.
+- Neither the feed polarization nor the cell orientation changes with incidence angle, so the intended operation does not change either.
+  - What changes is the cell's response: at oblique incidence the two principal directions stop being decoupled, so power fed into one returns partly in the other.
+  - That coupling depends on the azimuth of the incidence plane, and no choice of $(a, "ratio")$ in a single cell can cancel it.
+  - The aperture-level design has to absorb it, which is a constraint the normal-incidence search never saw.
+
+== The Reference Impedance Is Not 377 Ohm
+
+- The transverse-electric and transverse-magnetic waves see different impedances at oblique incidence.
+  - For a homogeneous region, $Z_0^"TE" = eta_0 / cos theta$ and $Z_0^"TM" = eta_0 cos theta$, with $eta_0 = 376.73$ Ohm.
+  - The two are equal only at $theta = 0$ and diverge as soon as the incidence becomes oblique.
+- A Floquet port set up for oblique incidence uses exactly these angle-dependent values as its reference impedances.
+  - This is not an inference from the simulator's documentation; it is stated and used explicitly in published work characterized in CST @Sun2026.
+  - The same work converts the extracted scattering matrix to an impedance matrix with a diagonal matrix of port-specific reference impedances precisely because the ports do not share one.
+  - The power-wave convention behind that conversion is the standard one @Kurokawa1965, and the conversion itself is tabulated in @Frickey1994.
+- The practical consequence is that the stored $S$-parameters are power-normalized per port, not referred to a single impedance.
+  - Recovering field amplitudes from them means applying $R = D S D^(-1)$, where $D$ is the diagonal matrix of the two square roots, $sqrt(Z_0^"TE")$ and $sqrt(Z_0^"TM")$.
+  - The two factors are real and positive, so they cannot change any phase.
+- Therefore the correction does not apply to every quantity, and applying it everywhere wastes work.
+  - $Delta phi$: neither correction is needed.
+    - The propagation term is common to both polarizations at a given angle, so it cancels in the difference, and the impedance factors are real and so cannot move a phase.
+  - $phi$: the de-embedding is needed and the impedance correction is not, because the reference-plane offset does not cancel while the impedance factors drop out of a phase.
+  - Axial ratio and cross-polarization: the impedance correction is needed and the de-embedding is not, because they are formed from magnitudes at a single angle.
+- Neglecting the impedance step is not a small error once the angle is large.
+  - The off-diagonal terms pick up a factor $1 / cos theta$ relative to the diagonal ones.
+  - At $theta = 45 degree$ that is a factor of $1.41$, a $3$~dB distortion of the polarization state.
+  - An axial ratio computed naively from power-normalized numbers therefore cannot be trusted near the $1.5$~dB the design is trying to reach.
+- The order of operations matters: the metrics must be formed after the correction, never before.
+  - In particular the matrix must not be diagonalized in the naive basis and then corrected.
+
+== The Reference Plane Is Not Known
+
+- The phase of a reflection coefficient is referenced to the port plane, not to the surface of the cell.
+  - Tilting changes the electrical distance from that plane to the cell, so part of the measured phase change with $theta$ is propagation and not cell behavior.
+  - The spurious phase relative to normal incidence is $k_0 d (cos theta - 1)$, where $d$ is the distance from the reference plane to wherever the cell's response is defined.
+- The size of the effect is not negligible.
+  - At $30$~GHz, $k_0 = 0.628$~rad/mm, so $d = 5$~mm gives $-24 degree$ at $theta = 30 degree$ and $-64 degree$ at $theta = 50 degree$.
+  - Both numbers are far outside the tolerance the search works to.
+- Here $d$ cannot be known, and this is the awkward part.
+  - The pillar region is not a homogeneous block of material; it is a lattice of elliptical pillars whose effective index depends on $a$ and $"ratio"$ themselves.
+  - There is therefore no single de-embedding length that is correct for every cell, and no amount of care with the simulator will produce one.
+- The way out is to stop trying to know $d$ and to measure it instead.
+  - Solve the same cell at several angles, and regress the measured phase against $(cos theta - 1)$.
+  - The slope of that line is $k_0 d$ directly, for that cell, with no geometric assumption at all.
+  - The intercept is the normal-incidence phase, so the correction is anchored to a quantity already trusted.
+- Note that this regression is only needed for the absolute phase.
+  - Any quantity that is a difference of two phases measured at the same angle is already free of the propagation term.
+
+== What the Sweep Costs, and How to Read It
+
+- The natural grid is $theta$ in steps of $10 degree$ from $0 degree$ to $50 degree$, crossed with $phi$ in steps of $10 degree$.
+  - The azimuth only needs to run from $0 degree$ to $90 degree$: the cell has $180 degree$ periodicity in $phi$ and mirror symmetry within the quadrant.
+  - That is about $51$ solves per cell at roughly $10$~s each, so under ten minutes per cell.
+- The cost is driven by the number of cells, not by the number of angles.
+  - If the aperture needs on the order of a thousand cells, the per-cell design cannot include an angular sweep.
+  - The sweep is therefore run once over a representative set of geometries and turned into a model, not repeated for every cell.
+- Interpolation has to be done on the complex reflection coefficient, not on the wrapped phase.
+  - Interpolating the phase of $S$ across a $360 degree$ wrap produces discontinuities that no amount of grid refinement fixes.
+  - Interpolating the real and imaginary parts, or equivalently fitting the difference from the normal-incidence value, does not have this problem.
+- Everything in this section rests on the local-periodicity approximation.
+  - Each cell is simulated as though it sat in an infinite array, so what the sweep delivers is per-cell angular robustness.
+  - It does not deliver a radiation pattern, and the pattern still has to be assembled from the full aperture.
+- One caveat about the simulation setup itself: the frozen-mesh check was validated at normal incidence only.
+  - Whether the mesh floor stays below tolerance when the ports are tilted is not established yet.
+  - #TODO repeat the mesh-floor gate at the largest incidence angle.
+
+== Acceptance Targets
+
+- Targets should be fixed before the sweep is run, so that the answer is not chosen after seeing it.
+  - $Delta phi$ within $90 degree plus.minus 10 degree$, which corresponds to an axial ratio of about $1.5$~dB.
+  - A phase drift with standard deviation below $20 degree$ to $30 degree$, which corresponds to a gain loss of $0.5$~dB to $2$~dB across the aperture @Nayeri2018.
+- With those targets, the result is one of two outcomes, and both are useful.
+  - If the drift stays inside them, a design made at normal incidence is good enough, and this is a paragraph rather than a chapter.
+  - If it does not, the surrogate has to gain $theta$ and $phi$ as inputs and the design has to become angle-aware, which is a chapter rather than a paragraph.
+- Either way the honest statement is that the normal-incidence design is a necessary step and not a sufficient one.
 
 #pagebreak()
 

@@ -5,7 +5,7 @@ Produces every figure the design decision needs, in one run:
 
     1. coverage per height        which heights can deliver what, where the gaps are
     2. sensitivity vs a           whether steep regions are usable at all
-    3. uncertainty maps           where the model is thin, i.e. where more sims help
+    3. uncertainty maps           where the model is thin, and what the bias costs
     4. lookup quality             uncertainty and sensitivity across the phase range
     5. sensitivity vs ratio       process tolerance against elongation
     6. ratio utilisation          which elongations actually survive the filters
@@ -200,34 +200,62 @@ def plot_sensitivity(grid: dict, out_path: Path) -> None:
 
 def plot_uncertainty(grid: dict, out_path: Path) -> None:
     """
-    Ensemble spread against a and ratio, at the median height.
+    The two error sources against a and ratio, at the median height.
 
-    Large spread marks where the model is extrapolating. That is the map that
-    says where additional simulations would buy something, as distinct from
-    where the physics simply does not cooperate.
+    Left: the ensemble spread on the offset. Large spread marks where the model
+    is extrapolating. That is the map that says where additional simulations
+    would buy something, as distinct from where the physics simply does not
+    cooperate.
+
+    Right: the change in the offset caused by the assumed printer bias, in
+    degrees, restricted to cells that actually meet the Δφ = 90 degree
+    condition. This is the question the design asks — a cell that does not
+    deliver the offset is not a candidate, so its tolerance is irrelevant. The
+    colour scale is pinned to the limit, so anything reading near the top of the
+    scale fails.
+
+    Both panels are error magnitudes, so bright is bad in both. That is worth
+    stating in the caption, because the previous version plotted the tolerated
+    bias on the right, where bright meant good.
     """
+    from coverage import filter_stages
+
+    if "bias_tol" not in grid:
+        print("  note: no sensitivities; skipping uc_uncertainty.pdf")
+        return
     plt = _plt()
 
     h_values = grid["h_values"]
     i = len(h_values) // 2
+    stages = filter_stages(grid, i)
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
 
-    for ax, key, title in (
-        (axes[0], "sigma_dphi", f"σ(Δφ) at H={h_values[i]:.1f} mm (deg)"),
-        (axes[1], "bias_tol", f"tolerated bias at H={h_values[i]:.1f} mm (mm)"),
-    ):
-        field = grid[key][i].T   # transpose so ratio is on y
+    panels = (
+        (axes[0], grid["sigma_dphi"][i], stages["valid"], None,
+         f"model spread σ(Δφ) at H={h_values[i]:.1f} mm (deg)"),
+        (axes[1], grid["sens_dphi"][i], stages["dphi"],
+         config.SENS_DPHI_MAX_DEG,
+         f"Δφ shift at {config.DELTA_A_BIAS_MM * 1000:.0f} um bias, "
+         f"Δφ=90 deg cells (deg)"),
+    )
+
+    for ax, raw, mask, vmax, title in panels:
+        field = np.where(mask, raw, np.nan).T   # transpose so ratio is on y
         im = ax.imshow(
             field, origin="lower", aspect="auto",
             extent=[grid["a_values"][0], grid["a_values"][-1],
                     grid["ratio_values"][0], grid["ratio_values"][-1]],
-            vmin=0,
+            vmin=0, vmax=vmax,
         )
         ax.set_xlabel("a (mm)")
         ax.set_ylabel("ratio")
         ax.set_title(title, fontsize=9)
         fig.colorbar(im, ax=ax)
+
+    shown = np.count_nonzero(stages["dphi"])
+    print(f"  {shown} of {np.count_nonzero(stages['valid'])} cells meet "
+          f"Δφ={config.DPHI_TARGET:.0f} deg at H={h_values[i]:.1f} mm")
 
     fig.tight_layout()
     fig.savefig(out_path)
