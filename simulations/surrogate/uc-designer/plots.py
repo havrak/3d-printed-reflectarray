@@ -293,7 +293,7 @@ def plot_lookup(rows: list[dict], out_path: Path) -> None:
     axes[0].axhline(config.SIGMA_DPHI_MAX_DEG, ls="--", c="r", lw=1)
 
     axes[1].plot(phi, sens, ".", ms=3, color="tab:orange")
-    axes[1].set_ylabel("offset sens (deg)")
+    axes[1].set_ylabel("tolerated bias (um)")
     axes[1].axhline(config.BIAS_TOL_MIN_MM * 1000, ls="--", c="r", lw=1)
 
     axes[2].plot(phi, ncand, ".", ms=3, color="tab:green")

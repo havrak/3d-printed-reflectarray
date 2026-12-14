@@ -643,7 +643,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 === Dataset Splitting
 - *The unit of splitting is the geometry, not the sample.*
   - Each row of the dataset is one value of the tuning variable `a`, belonging to one geometry. A geometry is the sweep along `a` at a fixed tuple $(P_"ratio", epsilon_r, H_"pillar", "ratio")$.
-  - The dataset therefore has of order $10^4$ rows but only a few hundred geometries: the rows are strongly correlated within each sweep.
+  - The dataset therefore has of order $40^4$ rows but only a few hundred geometries: the rows are strongly correlated within each sweep.
   - A sample-level split would place different `a` values of the same geometry on both sides of the split.
     - The model would then be evaluated on a curve it had already seen during training, differing only along one axis.
     - The resulting score would measure interpolation *inside a known configuration* rather than the ability to predict an unseen one.
@@ -680,10 +680,10 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - Grouping still uses the exact tuple, so pooling the strata introduces no leakage. Only the granularity of the fold assignment changes.
   - A sample that matches no stratum is reported and placed in a fallback stratum rather than silently absorbed, so a dataset containing an unexpected cell surfaces as a warning instead of a quiet misallocation.
 - *Height is deliberately not stratified.*
-  - Stratifying on `H_pillar` as well would be degenerate: there are many height values against only a few hundred geometries, which leaves too few groups per stratum to populate every fold.
+  - There are many height values against only a few hundred geometries, which leaves too few groups per stratum to populate every fold.
   - The consequence is that every fold contains the heights the model is tested on, so the cross-validation estimate is a *best case with respect to height extrapolation*.
   - This is acceptable because the surrogate is queried at heights inside the simulated range, but it should be stated when the CV error is reported.
-  - What could be advantageous with a larger dataset is Stratifying on ratios - currently it's possible that for one ratio (of one strata) the test set will have 400 samples, while for other just 100, even though both have equal amount of samples in the whole dataset.
+  - What could be advantageous with a larger dataset is Stratifying on ratios. Or insted of straifying on exact heights straify on some height bins.
 - *The holdout is touched once.*
   - The data are divided into a training portion and a holdout, and the holdout is used only for the final evaluation after cross-validation and after the deep ensemble is trained.
   - Looking at it more than once turns it into a validation set, at which point its score stops being an estimate of generalisation error.
@@ -756,6 +756,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - The multiplier compensates for that gap. It is best read as "how much longer than the MSE optimum the model must be trained before its typical error stops improving".
 
 ==== What the multiplier was set to, and why
+- #INFO outdated information here
 - Several values were tried on the same tuned architecture. The table reports the holdout metrics for each, and the spread of the final training losses across the ten members.
 
 #align(center)[
@@ -819,7 +820,7 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
   - The *spread* columns are the ensemble disagreement at a fixed input. This is the uncertainty of one member, not of the ensemble mean, and it is discussed separately below.
   - *z* is the calibration ratio: the RMS error divided by the spread expected of the ensemble mean. It has an expected value of one for a calibrated ensemble.
   - *cov* is the fraction of samples whose phase error falls inside the interval the spread claims. 95~% is calibrated; well below means the spread understates the error.
-- *The spread is a circular standard deviation, not a linear one.*
+- *The spread computed a circular standard deviation, not a linear one.*
   - The phase and the inter-axis offset are both wrapped angles. A linear standard deviation is only meaningful for angles that share a branch: two members predicting $+179 degree$ and $-179 degree$ differ by $2 degree$ in reality, but the ordinary standard deviation reports $358 degree$.
   - Because the phase sweeps the full circle as `a` varies, some fraction of any group necessarily sits near the wrap point. Those samples dominate an RMS aggregate, so a small affected fraction is enough to corrupt the whole group: five percent of samples at $180 degree$ among the rest at $2 degree$ already gives about $40 degree$ of apparent spread.
   - The circular standard deviation is branch independent. It is derived from the mean resultant length $R$ of the member unit vectors,
@@ -828,7 +829,6 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
   - This matters because the inflation is not uniform. It is largest where the true spread is smallest and the angle happens to sit near the wrap point, so a linear statistic both overstates the uncertainty and distorts its distribution across the domain.
   - The error columns are unaffected, since they are computed from the mean prediction, which is averaged in the complex plane before the phase is extracted.
 - *The ensemble spread describes a single member, not the ensemble mean.*
-  - This is the reason the spread appears so much larger than the error, and it is not a sign that the model performs better than expected.
   - The error is computed from the *mean* of the $M$ members. The spread is the standard deviation *across* the members at a fixed input, which is the uncertainty of one member.
   - Averaging $M$ roughly independent predictions reduces the scatter about the truth by $sqrt(M)$. With $M = 10$ the mean should therefore sit about $sigma \/ sqrt(M) approx 0.32 sigma$ from the truth.
   - The calibration ratio and coverage are accordingly computed against $sigma \/ sqrt(M)$, the expected spread of the mean, rather than against $sigma$. Comparing the error directly with $sigma$ would make a correctly behaving ensemble look conservative by a factor of $sqrt(M)$.
@@ -884,18 +884,295 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
 #pagebreak()
 
 
-#pagebreak()
 = Unit Cell Design Selection
-- #TODO how we pick unit cells to achieve whole coverage 
-- problems of stability, and such.
 
+The previous section produced a surrogate that is accurate to roughly a degree on the reflected phase.
+That accuracy is necessary but not sufficient: an array is not built from one cell, it is built from a few thousand cells whose reflected phases must tile the full $360 degree$ range, and each of those cells has to remain a $90 degree$ polarization converter once it is printed slightly wrong.
+The design problem is therefore not "find a geometry with phase $phi$", which the surrogate answers directly, but "find a small set of pillar heights whose achievable phases together cover the circle, and for each phase pick the geometry that is both well characterised and robust".
+
+This section describes the sweep that answers that question.
+It is deliberately an enumeration rather than an optimisation: once the surrogate exists, evaluating the whole $(a, "ratio", H)$ volume costs minutes, and enumerating it removes the need to guess a starting point or to trust a local gradient.
+The result of the sweep is not a design but a *design space*: a map of which geometries are usable, which heights are worth building, and which cell to pick for any required phase.
+The inverse design described in the next section then takes individual cells from that map and refines them against full-wave simulation.
+
+== The Design Space Grid
+
+- *The grid is computed once, densely, and cached to disk.*
+  - The lateral period is fixed by the array architecture: `P = P_ratio * lambda_0` with `P_ratio = 0.4` and `lambda_0` the free-space wavelength at the centre frequency.
+    - A denser lattice pushes grating lobes towards the visible region, a sparser one makes the cell itself electrically large; the chosen ratio is the standard compromise for a printed reflectarray.
+  - Within one period the geometry is fully described by three numbers: the major semi-axis `a`, the axis ratio `"ratio" = a/b`, and the pillar height `H`.
+    - The ellipse is rotated by $45 degree$ with respect to the incident linear polarization, so neither principal axis is aligned with the feed; this is what makes the cell a polarization converter rather than a phase shifter.
+  - The sweep covers `a` from `A_min` to `A_max` in steps of `A_step`, `"ratio"` from `RATIO_MIN` to `RATIO_MAX` in steps of `RATIO_STEP`, and every height in a discrete list.
+  - The volume is roughly $10^6$ points, each evaluated by all members of the deep ensemble.
+    - This is the only expensive step in the whole selection pipeline, which is why it is cached and why every later stage reads the same file.
+
+- *The ratio axis is parameterised by `ratio`, not by `b`.*
+  - `b` follows as `B = A / R` on the mesh, so the two lateral axes are independent in the way the physics is independent: `a` sets roughly where on the resonance the cell sits, `"ratio"` sets how strongly the two polarizations are split.
+  - A grid uniform in `b` would crowd the physically interesting high-anisotropy region, because a small `b` is where the polarization conversion happens and where the phase difference changes fastest.
+
+- *Two rules decide which points exist at all.*
+  - The minor semi-axis must stay above `B_min`, so the pillar never degenerates into a thin fin that neither the printer nor the mesh can resolve.
+  - The ellipse must fit inside the square period with a clearance margin.
+    - A $45 degree$ rotated ellipse has an axis-aligned bounding box of half-extent $sqrt((a^2 + b^2) / 2)$, symmetric in both directions, so a single inequality checks both axes:
+      $ sqrt((a^2 + b^2) / 2) <= P/2 - "clearance" $
+    - This rule is shared with the dataset generation.
+      If the two disagreed, the grid would ask the surrogate for geometries it was never trained on.
+
+- *Heights are not restricted to the simulated values.*
+  - The model interpolates smoothly in `H`, so the height list is generated across the simulated range widened by two asymmetric margins: `H_extrapolate_below` at the bottom and `H_extrapolate_above` at the top.
+  - The asymmetry is deliberate, and the lower margin is currently *negative* — the very low pillars are cut from the search rather than extended into it.
+    - Below the first resonance the pillar is electrically short and its response varies slowly, so the extra heights add little phase range while doubling the number of heights the covering has to consider.
+    - Above the highest simulated height the pillar approaches half-wave resonance, where the response turns steep; there the margin is positive but small, half a millimetre, because the model extrapolates least reliably exactly where the derivative is largest.
+  - The list is generated as integer multiples of `LAYER_HEIGHT_MM`, because a height that is not a whole number of print layers is not a design option regardless of how well it performs.
+  - The consequence is that the searched height set is much denser than the simulated one, and the coverage stage routinely selects heights that were never simulated.
+    That is intentional: the question is which heights *work*, not which ones happened to be in the dataset.
+
+- *Invalid points are stored as NaN rather than dropped.*
+  - Keeping the array rectangular means a point's neighbours in the array are its neighbours in the parameter space, which is what makes the finite differences described below a one-line operation.
+  - Every downstream stage masks on `isfinite`, so a NaN never silently enters a statistic.
+
+== Sensitivity to Manufacturing Error
+
+The grid gives the nominal response of every geometry.
+What the design needs next is the derivative of that response with respect to the two numbers the printer actually controls, the semi-axes `a` and `b`.
+
+- *The quantity that matters is the offset between the axes, not the absolute phase.*
+  - An error that shifts both principal phases equally leaves $Delta phi$ untouched and only costs gain; a *differential* shift is what destroys the circular polarization.
+  - Both quantities are nevertheless tracked, because the absolute phase also has to be right: an error there displaces the beam and degrades the aperture efficiency.
+  - They enter with different budgets — `SENS_PHI_MAX` degrees of phase shift are tolerated, `SENS_DPHI_MAX` degrees of axial-ratio degradation are not.
+
+- *Differencing is done in $(a, b)$ space, not in $(a, "ratio")$ space.*
+  - The printer produces semi-axes.
+    A tolerance stated on `"ratio"` would mix the two axis tolerances with weights that depend on the operating point, so a cell at low ratio and a cell at high ratio would be judged against different physical errors while appearing to share one threshold.
+  - The grid is laid out over `"ratio"`, so a chain rule is needed to convert. With `b = a / "ratio"` at fixed `a`:
+    $ (partial b)/(partial "ratio") = -a / "ratio"^2 quad ==> quad partial/(partial b) = partial/(partial "ratio") dot (-"ratio"^2 / a) $
+  - The factor is evaluated elementwise on the mesh, since it depends on both coordinates, and is applied to the ratio-axis difference to obtain the derivative with respect to `b`.
+  - Note that the `a`-axis difference is strictly a derivative at constant `"ratio"`, not at constant `b`; in the regime where both partials share a sign the two differ only by a factor of order one, and the substitution errs on the conservative side.
+
+- *The phase must be unwrapped before it can be differentiated, and this is the fragile part.*
+  - The stored phase is wrapped to $[0, 360 degree)$, so a naive difference across the branch cut returns a jump of nearly $360 degree$ that has nothing to do with the geometry.
+  - Unwrapping is therefore applied along the differencing axis only, before the central difference, and the result is a continuous phase surface.
+  - A single NaN in a row would propagate through a plain cumulative unwrap and destroy every value after it, so the unwrap is masked: it breaks at NaN, restarts after it, and leaves the invalid entries invalid.
+  - The two axes need *separate* unwraps.
+    - Unwrapping along the ratio axis adds multiples of $360 degree$ that vary with `a`; reusing that surface for the `a`-axis difference injects artificial $360 degree$ steps along `a`.
+    - Each derivative is consequently built from its own unwrapped copy of the field.
+
+- *The step size trades truncation error against numerical noise.*
+  - The central difference spans `2 * SENSITIVITY_STEP_CELLS` grid cells, so the stencil is wide enough that float32 round-off in the stored phase does not dominate.
+  - Widening it further smooths over the resonance, where the phase changes fastest and the derivative is largest — exactly where the answer matters.
+  - The convergence report resolves this empirically: it recomputes the sensitivities for a sequence of step widths and prints the median, the 95th percentile and the maximum.
+    - A statistic that is stable with the step is resolved.
+    - A maximum that falls roughly as $1\/"step"$ is an unwrap artefact.
+    - A maximum that falls faster than that means the resonance is narrower than the stencil, and the reported value is a bound rather than an estimate.
+
+- *The two partials are combined as a worst case, not as a sum.*
+  - The quantity that constrains the design is the phase change produced by a *common* bias: the printer is off by some amount $delta$ and both semi-axes move by up to $delta$ in either direction, independently.
+  - The largest change over that box is therefore
+    $ "grad" = abs(partial phi \/ partial a) + abs(partial phi \/ partial b) $
+    and the sensitivity at an assumed bias $Delta$ is $ "sens" = "grad" dot Delta $.
+  - Both partials are physically of the same sign, so in the worst case the two contributions add rather than cancel; the absolute values make that explicit and also cover the opposite case correctly.
+  - This is the harsher of the two possible readings.
+    The looser reading, $Delta \/ abs(partial phi \/ partial a + partial phi \/ partial b)$, would let one axis grow while the other shrinks and still pass; the implemented form guarantees that *every* corner of the bias box stays inside the limit.
+
+- *What is stored is the tolerated bias, not the sensitivity.*
+  - Sensitivity is linear in the bias, so storing the sensitivity at one assumed bias is equivalent to storing the whole family — but only up to a division.
+    The division is done once, at build time:
+    $ "bias_tol" = min( "SENS_DPHI_MAX" / "grad"_(Delta phi), "SENS_PHI_MAX" / "grad"_phi ) $
+  - The result is in millimetres and answers the question the design actually asks: *how wrong may this cell be printed before it stops working?*
+  - Two consequences follow.
+    - The floor `BIAS_TOL_MIN_MM` can be re-thresholded without recomputing anything, which is what makes the robustness sweep below cheap.
+    - The quantity is directly comparable between cells and between heights, whereas a sensitivity is only comparable at a fixed assumed bias.
+  - Where either gradient vanishes the tolerance is infinite; that is correct — a stationary point is immune to first-order error — but such points are still subject to the magnitude floor, because a cell sitting on a shallow resonance typically reflects poorly.
+
+- *Two further guards are stored alongside.*
+  - The derivative of the absolute phase with respect to `a` is kept as `slope_da`.
+    - It doubles as a resonance detector: a cell whose phase moves by hundreds of degrees per millimetre is one whose response is dominated by a sharp feature, and a small geometric error there produces a large, poorly predicted phase error.
+  - A random component is estimated by differencing the *individual ensemble members* rather than the mean, giving the scatter of the sensitivity itself.
+    - This is an approximation — the grid stores only the ensemble mean and its spread, so the two endpoint spreads are treated as independent, which slightly overestimates the result in the safe direction.
+    - It is reported for information; the systematic term is the one that constrains the design, because a systematic bias does not average down over an array while random scatter does, falling as $1 \/ sqrt(N)$ with $N$ elements.
+
+Both error sources are worth looking at spatially, because they are not distributed uniformly over the design space.
+@fig_uc_sensitivity first traces the two numbers along the tuning variable `a`, reduced over ratio by taking the median, with one curve per height.
+The left panel is the tolerated bias in micrometres, which reads directly against a number a printer can be asked for; it is plotted on a logarithmic axis because the interesting range spans decades, and the floor is drawn as a lower bound rather than a ceiling because larger is better.
+The right panel is the phase sensitivity in degrees at the assumed bias, which is the quantity the `SENS_PHI_MAX` limit is stated against.
+Plotting the derivative instead would have been misleading: two hundred degrees per millimetre reads as alarming, yet at ten micrometres it is two degrees of actual shift, which passes comfortably.
+The comparison the figure is there to support is between the two panels — where the offset is much flatter than the phase, a steep region costs gain but preserves polarization, and is usable.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_sensitivity.pdf", width: 100%),
+    caption: [Tolerated bias and phase sensitivity along the tuning variable, one curve per height. In the left panel higher is better; in the right panel lower is better.],
+  ) <fig_uc_sensitivity>
+]
+
+@fig_uc_uncertainty shows them side by side at the median height.
+The left panel is the ensemble spread on $Delta phi$, masked only by validity: bright regions are where the model is extrapolating and where additional full-wave simulations would buy something.
+The right panel is the change in $Delta phi$ produced by the assumed $10$ micrometre bias, restricted to cells that actually deliver $Delta phi = 90 degree$ — a cell that does not convert is not a candidate, so its tolerance is irrelevant — with the colour scale pinned at `SENS_DPHI_MAX_DEG` so that anything reading near the top of the scale fails.
+Both panels are error magnitudes, so in both of them bright is bad.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_uncertainty.pdf", width: 100%),
+    caption: [Model spread and printer sensitivity across the design space, at the median height. Both panels show error magnitudes; bright is bad in both.],
+  ) <fig_uc_uncertainty>
+]
+
+The same comparison is made along the ratio axis in @fig_uc_sensitivity_ratio, again one curve per height.
+Sensitivity rises with elongation for a purely geometric reason: `b = a / "ratio"`, so a fixed absolute printer tolerance is a larger *relative* change in the minor axis, and the minor axis is where the anisotropy is set.
+This is the mechanism that makes elongated cells fragile, and it is not a model artefact.
+It also explains why the tolerated bias does not simply improve as the ratio grows, even though $Delta phi = 90 degree$ becomes easier to reach there.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_sensitivity_vs_ratio.pdf", width: 92%),
+    caption: [Tolerated bias and phase sensitivity against elongation, one curve per height. Higher tolerated bias is better; lower phase sensitivity is better.],
+  ) <fig_uc_sensitivity_ratio>
+]
+
+== Phase Coverage
+
+With a tolerance attached to every point, the grid can be read one height at a time and the question becomes: *what range of reflected phase can this height deliver, using only cells that pass every criterion?*
+
+- *The filters are applied cumulatively, as a funnel.*
+  - A point survives in order: it is finite; its $Delta phi$ is within `DPHI_TOL_DEG` of $90 degree$; its ensemble uncertainty on $Delta phi$ is below `SIGMA_DPHI_MAX_DEG`; its tolerated bias is above the current floor; its phase slope is below `SLOPE_MAX_DEG_PER_MM`; and both reflection magnitudes are above `MAG_FLOOR`.
+  - Cumulative rather than independent, so the reported counts answer "how many points survive *up to* this criterion", which is what makes the funnel readable.
+    The last mask is the set of usable points; the earlier masks are diagnostics.
+  - The order encodes priority.
+    Polarization comes before robustness: a cell that does not convert is not a design option however stable it is.
+  - The $Delta phi$ test is the one that fixes the handedness.
+    - $Delta phi$ is stored wrapped into $[0, 360 degree)$, so a conversion of $-90 degree$ appears as $270 degree$ and is rejected.
+    - The convention $phi_"minor" = phi_"major" + 90 degree$ therefore selects one circular polarization sense implicitly, and the array can only be designed for that sense.
+
+- *Coverage is reported as intervals, not as a range.*
+  - A range hides gaps: a height that delivers $20 degree$ to $340 degree$ with a hole in the middle has the same range as one that is continuous, and the two are not remotely equivalent for array synthesis.
+  - The surviving points are sorted by phase and split wherever the gap between consecutive values exceeds a threshold derived from the grid itself — four times the median spacing, with a floor of half a degree.
+    - Deriving the threshold rather than fixing it keeps the result meaningful as the grid resolution changes.
+  - The branch cut is handled by testing the *wrap gap* — the distance from the last value back round to the first — rather than the two ends of the sorted array.
+    If that gap is small the coverage genuinely straddles $0 degree$ and the interval is marked as wrapping.
+
+- *Each interval records why it ended.*
+  - The cause is either a physics limit — the tolerance floor, the magnitude floor, the slope ceiling — or a data limit — the edge of the grid, or a run of model uncertainty.
+  - The distinction is the diagnostic value of the whole exercise: a gap caused by the tolerance floor says the cell cannot be built reliably, while a gap caused by the grid edge says the search was not extended far enough, and the two call for completely different responses.
+
+The result of the whole funnel is easiest to read as a picture.
+@fig_uc_coverage draws one row per searched height and, on it, the intervals that height can serve using only points that survived every filter.
+The figure is the object the covering algorithm operates on: the selection problem is exactly the problem of choosing the fewest rows whose bars together span the horizontal axis.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_coverage.pdf", width: 92%),
+    caption: [Achievable reflected phase per pillar height, after all filters. Gaps are as informative as the bars.],
+  ) <fig_uc_coverage>
+]
+
+== Covering the Phase Range
+
+A single height rarely covers the full circle, so the design needs a *set* of heights whose intervals together span $360 degree$.
+
+- *The covering is greedy, and greedy is optimal here.*
+  - Starting from a frontier, among the unused heights whose intervals reach the frontier, take the one that extends furthest.
+    For interval covering from a fixed start this is provably optimal, so the heuristic is exact rather than approximate.
+  - Ties are broken by the summed tolerated bias of the chosen bands, so among equally short solutions the more robust one wins.
+
+- *The start itself is searched, because phase is a circle.*
+  - Insisting that coverage begin at $0 degree$ would report zero coverage whenever the achievable band happens to sit away from the branch cut — a property of the coordinate choice, not of the design.
+  - The search therefore runs from every interval lower bound and keeps the solution covering the most.
+    An optimal covering can always be shifted so that it begins at one of those bounds, so no finer sampling of the circle is needed.
+
+- *Candidate solutions are ranked by what they achieve, then by how close they are to a flat array.*
+  - The order is: complete coverage first; then the covered width; then the *height span*, smallest first; then the number of heights; then the total sensitivity.
+  - Coverage comes first so that an empty selection cannot win by requiring no heights at all.
+  - The span is ranked above the count, and this is the subtle point.
+    - Two heights $0.2$ mm apart give a nearly flat surface, which is what a uniform-height architecture is chosen for; two heights $5$ mm apart give a genuinely stepped one.
+    - Counting heights cannot tell those apart, and the count is the quantity the thesis cares about least.
+  - The span also serves as a proxy for something physical.
+    - The phase response is not monotonic in height: it sweeps through a resonance, falls back, and sweeps through a second one, with a dead band between them.
+    - Heights drawn from opposite sides of that dead band do not merely make the surface stepped, they put neighbouring elements in qualitatively different electromagnetic regimes, and the array stops behaving like a single surface.
+    - Minimising the span keeps the selection inside one regime.
+
+- *Robustness is then tested by sweeping the floor.*
+  - The tolerated-bias floor is the one free parameter with a real physical meaning — it is a statement about the printer — and its value is not known in advance.
+  - Raising the floor and re-running the covering shows how much of the phase range survives at each assumed printer accuracy, which converts an absolute claim into a curve.
+  - For each height the table labels the binding limit as either *printer* or *physics*, depending on whether the achieved tolerance is pinned at the floor or set by the gradient itself.
+    A height limited by physics cannot be improved by a better printer, and that is a different finding from one limited by the floor.
+
+- *Per-height and per-phase-band tables close the loop.*
+  - The per-height table reports the minimum and median tolerated bias among the points each height contributes, so a height that is doing useful coverage but only through fragile cells is visible.
+  - The phase-margin table bins the covered range and reports, for each bin, the best available tolerated bias.
+    This is the table the fabrication decision actually reads: it says which parts of the phase range are comfortable and which are being held up by the least robust cells in the selection.
+
+== The Lookup Table
+
+The selection fixes *which heights to use*; the lookup table fixes *which geometry to use at each height for each required phase*.
+
+- *One row per phase step, across the whole height set.*
+  - Targets are taken on a `PHASE_BIN_DEG` grid over $[0, 360 degree)$.
+  - Each target is served by whichever of the chosen heights can deliver it, within half a phase step.
+    Where more than one can, the candidate ranking decides, so the table prefers the better cell rather than the first one encountered.
+  - The candidate pool is exactly the set that passed every filter in the coverage stage, so the table can only ever offer geometries the coverage analysis already considered usable.
+
+- *The ranking is lexicographic, with the uncertainty quantised.*
+  - Order of preference: lowest ensemble uncertainty on $Delta phi$; then the largest tolerated bias.
+  - Lexicographic rather than weighted, because the criteria are not comparable quantities and any weighting between them would be arbitrary.
+  - The quantisation is what makes the second criterion reachable.
+    - Ensemble uncertainty is a continuous quantity, so two candidates essentially never tie on it, and a raw lexicographic comparison would let the first criterion decide every single case.
+    - Rounding it into bins of `SIGMA_BIN_DEG` states a tolerance explicitly: anything inside one bin is treated as equally well characterised, and the printer tolerance breaks the tie.
+    - This is the right priority. Ensemble spread is a statement about how well a cell has been *characterised*; tolerated bias is a statement about whether it *survives being built*, and the second is what breaks a manufactured array.
+  - The bin boundary is a hard edge — a cell at the top of one bin and a cell at the bottom of the next are treated as strictly ordered even though their uncertainties differ negligibly.
+    The bin width is chosen so that the discontinuity is smaller than the model error it quantises.
+
+- *Reflection magnitude is recorded but not ranked on.*
+  - It is reported in the table for audit, but it does not steer the selection.
+  - A magnitude floor already removes the cells that reflect poorly; among the survivors the differences are small, and ranking on them would reintroduce exactly the continuity problem the binning was introduced to solve.
+  - The trade-off is accepted knowingly: a slightly lower magnitude costs aperture efficiency, which is recoverable by a larger array, while a fragile cell corrupts the polarization across its whole footprint, which is not.
+
+The table's quality is therefore a function of the target phase, and @fig_uc_lookup plots it that way: the uncertainty of the selected cell, its tolerated bias, and how many candidates were competing for the slot, each against the required phase.
+A rise towards either end of the range means those phases are being served by less reliable geometries, which is worth knowing before those elements are placed at the array edge where the illumination is weakest.
+The candidate count is the useful companion curve — where it is close to one, the table has no choice and the ranking is not doing any work.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_lookup.pdf", width: 88%),
+    caption: [Quality of the selected cell across the phase range: ensemble uncertainty, tolerated bias, and the number of competing candidates per phase slot.],
+  ) <fig_uc_lookup>
+]
+
+== Result at $epsilon_r = 4.5$
+
+Run at a tolerated-bias floor of $10$ micrometres, the covering returns three heights — $7.9$, $9.2$ and $10.0$ mm — spanning $2.1$ mm with a largest step of $1.3$ mm, and the three together cover the full $360 degree$ range without a gap.
+Tightening the floor to $13$ micrometres costs five heights — $6.4$, $8.0$, $8.6$, $9.0$ and $9.9$ mm — spanning $3.5$ mm with a largest step of $1.6$ mm.
+That solution is also complete, but it reaches across the dead band between the two resonances and is rejected for that reason: it satisfies the coverage criterion while violating the assumption that all elements operate in the same electromagnetic regime.
+This is exactly the case the height-span term in the ranking exists to catch, and it is worth noting that the span penalty alone would not have caught it — the two criteria agree here only because the wider selection also needs more heights.
+
+The robustness sweep puts the sensitivity of that conclusion in perspective: at an assumed bias of $20$ micrometres only $86 degree$ of the range survives, at $15$ micrometres $273 degree$, at $13$ micrometres $332 degree$, and the full range is recovered at $10$ micrometres and below.
+The design is therefore viable but not generously so, and the accuracy of the printer is the single number the whole selection hangs on.
+
+Two features of the result are worth recording.
+First, the cells that are actually selected come from the middle of the ratio range, not from its top.
+The highest-anisotropy cells are where $Delta phi = 90 degree$ is easiest to reach, but they are also where the offset changes fastest with geometry, so the tolerated bias falls faster than the feasibility of the target improves.
+Second, the low-ratio part of the grid contributes nothing at all to any selection — those cells cannot reach the required offset — so the effective design space is a narrow band in the $(a, "ratio")$ plane rather than the full rectangle that was swept.
+@fig_uc_ratio_utilisation makes that visible by plotting, for each ratio, how many points pass the $Delta phi$ test and how many survive the remaining filters, together with the fraction that survives.
+Where the fraction collapses the geometry is being rejected; where the population itself is small the geometry was simply never proposed in quantity, and the two cases are distinguished by the two curves rather than by the survivor count alone.
+
+#align(center)[
+  #figure(
+    image("../simulations/data/uc_ratio_utilisation.pdf", width: 92%),
+    caption: [Ratio utilisation pooled over all heights: points reaching $Delta phi = 90 degree$, points surviving every filter, and the fraction between them.],
+  ) <fig_uc_ratio_utilisation>
+]
+
+#pagebreak()
 = Inverse Design of the Unit Cell
 
 The surrogate predicts the response of a given geometry, and thus enables to run optimization to achieve every needes phase delay and ensude correct $Delta phi$.
-However, surrogate model has some error, while it's small there is no reason not to go with best possible geometry in the design process. 
-This section describes how a surrogate proposal is turned into back into a geometry validated by CST.
-In short geometric paramters from the surrogate model are used to seed an optimizer which uses CST in it's backend. 
-Optimizer will then optimize design to achieve perfect $Delta phi$ and $phi$.
+
+Although error of the surrogate model is quite small it's still worth to make sure that selected cells are as accurate as possible. 
+To do this for any needed phase delay $phi$ geometric sizes are retrieved from the model and used to seed an optimizer that's using CST directly. 
+In addition this step fixes issue where the surrogate model is computed on a discrete grid - thus $phi$ and $Delta phi$ values don't match exactly.
+Here an configuration close in behaviour is picked and optimize to achieve exact paramters.
+
+This step isn't strictly neede on $epsilon_r = 4.5$ where manufacturing tolerances will make any small improvement here meaningless, but at higher permittivites where the model perforamnce is slightly degredad it's a needed step. 
+
 
 == The Problem the Search Solves
 - Array synthesis fixes two numbers for every element: an ideal reflected phase $phi_"ideal"$, and the polarization requirement $Delta phi_"ideal" = 90 degree$.
@@ -903,14 +1180,9 @@ Optimizer will then optimize design to achieve perfect $Delta phi$ and $phi$.
 - The proposal is not the answer.
   - It is the output of a regression whose error is of order $1 degree$ RMS in the calibrated region ($epsilon_r = 4.5$) and markedly worse in the elongated, high-permittivity corner.
   - The seed is therefore expected to miss the target by roughly the model's own error, and that miss is precisely what has to be removed.
-  - The target the search works toward is always the *ideal*, never the surrogate's prediction of the seed. The surrogate supplies a starting point; it does not supply a specification.
-- The miss cannot be corrected by querying the surrogate again, because the surrogate is the thing being corrected.
-  - A search run on the model alone converges to the geometry where the model is self-consistent, which is not the same as the geometry where the physics is right.
-  - Every geometry that is accepted as a result therefore has to be evaluated in CST.
-- This fixes the cost structure, and the cost structure is the actual design problem.
-  - A final array holds hundreds of elements, each needing its own target, so a procedure needing tens of full-wave solves per element is not usable.
-  - The algorithm is consequently built around one objective: end on a verified geometry while spending as few solves as possible.
-  - The budget is capped at `MAX_RUNS_PER_TARGET` $= 24$ solves per target, and in practice far fewer are used.
+  - The target the search works toward is always the *ideal*, never the surrogate's prediction of the seed. That is for example surrogate model predicts $89.1 degree$ phase delta, optimizer tries to achieve $90 degree$. The surrogate supplies a starting point; it does not supply a specification.
+- Since just fine tuning is being done and we can be reasonably sure that desired solution is closed to starting point this optimization is fast.
+  - The budget is capped at `MAX_RUNS_PER_TARGET` $= 24$ solves per target, and in practice far fewer are used. Most cells converge after just 4 iterations.
 
 == The Residual System
 - The two quantities of interest are packaged into a residual vector, ordered $Delta phi$ first and $phi$ second:
