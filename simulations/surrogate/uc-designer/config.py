@@ -52,7 +52,7 @@ TARGET_ORDER = ["re_major", "im_major", "re_minor", "im_minor", "dphi_df"]
 # The dataset was built around one permittivity, and only plausible heights were
 # simulated for it. Set this to the nominal value used for that dataset.
 
-EPS_R_TARGET = 4.5
+EPS_R_TARGET = 4
 
 # Heights to consider. `None` means "every height present in the dataset",
 # which is the usual case; a list restricts the search to specific values, e.g.
@@ -69,7 +69,7 @@ H_LIST: list[float] | None = None
 # resonance where the response turns steep, so less room is granted there.
 #
 # Set both to 0 to restrict the search strictly to simulated heights.
-H_EXTRAPOLATE_BELOW_MM = -2.0 # actually skip lowest heights, they are useless
+H_EXTRAPOLATE_BELOW_MM = 0 # actually skip lowest heights, they are useless
 H_EXTRAPOLATE_ABOVE_MM = 0.5
 
 # Height quantisation, mm. Elements are printed at whole layers, so a height is
@@ -94,9 +94,9 @@ A_MIN_MM = 0.40
 A_MAX_MM = 2.73
 A_STEP_MM = 0.0025
 
-RATIO_MIN = 1.00
-RATIO_MAX = 3.35
-RATIO_STEP = 0.0025
+RATIO_MIN = 1.20
+RATIO_MAX = 3.4
+RATIO_STEP = 0.001
 
 # Minimum printable semi-minor axis, mm. Sets the smallest usable `b`, and
 # therefore the largest `ratio` at a given `a`. A 0.4 mm nozzle cannot reliably

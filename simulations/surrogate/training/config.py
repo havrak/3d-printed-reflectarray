@@ -202,7 +202,7 @@ SEARCH_SPACE = {
 # w_slope weights the phase-slope target against the complex coefficients. The
 # coefficients are the primary objective, so this is kept small: it makes the
 # slope a soft regulariser rather than a competing target.
-W_SLOPE = 0.1
+W_SLOPE = 0 #TODO disabled just to see the difference, enable later and reconsider use
 
 # lambda_pass weights the passivity penalty. The data are passive by
 # construction, so a well-fit model has zero penalty and this only bites on
@@ -384,7 +384,7 @@ ENSEMBLE_SEED_STRIDE = 101
 # fold: each fold trains on 80 % of the training portion, the ensemble on all of
 # it, and more data usually shifts the optimum slightly later.
 ENSEMBLE_EPOCH_SELECT = "max"    # "min" | "median" | "max"
-ENSEMBLE_EPOCHS_MULTIPLIER = 1.4
+ENSEMBLE_EPOCHS_MULTIPLIER = 1.2
 
 # Upper bound, so a pathological cross-validation result cannot produce an
 # absurd training run. Also the fallback when cv_best_params.npz carries no

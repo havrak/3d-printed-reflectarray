@@ -37,6 +37,15 @@ import config
 # Grid helpers
 # --------------------------------------------------------------------------- #
 
+# Fields that older versions of this script wrote and nothing reads any more.
+# They are dropped on load so a grid written by an earlier run cannot blow up
+# memory here or be carried into the next file.
+OBSOLETE_FIELDS = (
+    "d_phi_da", "d_phi_db", "grad_phi",
+    "d_dphi_da", "d_dphi_db", "grad_dphi",
+)
+
+
 def load_grid(run_dir: Path) -> dict[str, np.ndarray]:
     path = run_dir / config.GRID_FILENAME
     if not path.is_file():
@@ -44,7 +53,16 @@ def load_grid(run_dir: Path) -> dict[str, np.ndarray]:
             f"grid not found: {path}\nrun grid.py first"
         )
     with np.load(path, allow_pickle=False) as data:
-        return {key: data[key] for key in data.files}
+        grid = {}
+        dropped = []
+        for key in data.files:
+            if key in OBSOLETE_FIELDS:
+                dropped.append(key)
+                continue
+            grid[key] = data[key]
+    if dropped:
+        print(f"dropped obsolete fields: {', '.join(dropped)}")
+    return grid
 
 
 def wrap_deg(delta: np.ndarray) -> np.ndarray:
@@ -161,17 +179,48 @@ def local_slope_da(
     is not mistaken for a wrap. The unwrap skips invalid points rather than
     letting them poison the row.
     """
-    valid = np.isfinite(phi_major)
-    unwrapped = unwrap_masked(phi_major, axis=1, valid=valid)
-
-    diff = _central_difference(unwrapped, axis=1, step_cells=step_cells)
     da = 2 * step_cells * float(a_values[1] - a_values[0])
-    return diff / da
+    out = np.full(phi_major.shape, np.nan, dtype=np.float32)
+
+    # One height slab at a time; see systematic_sensitivity for why.
+    for index in range(phi_major.shape[0]):
+        phi = phi_major[index]
+        unwrapped = unwrap_masked(phi, axis=0, valid=np.isfinite(phi))
+        out[index] = _central_difference(
+            unwrapped, axis=0, step_cells=step_cells,
+        ) / da
+
+    return out
 
 
 # --------------------------------------------------------------------------- #
 # Sensitivities
 # --------------------------------------------------------------------------- #
+
+def bias_tolerance_from_gradient(
+    grad_phi: np.ndarray,
+    grad_dphi: np.ndarray,
+    limit_dphi: float = config.SENS_DPHI_MAX_DEG,
+    limit_phi: float = config.SENS_PHI_MAX_DEG,
+) -> np.ndarray:
+    """
+    Reduce the two gradient magnitudes to a single tolerated bias, in mm.
+
+        bias_tol = min(limit_dphi / grad_dphi, limit_phi / grad_phi)
+
+    Written on bare gradients rather than on a grid dict so it can be applied to
+    one height slab at a time inside systematic_sensitivity, before the full
+    partial-derivative fields would have to be kept.
+    """
+    with np.errstate(divide="ignore", invalid="ignore"):
+        tol_dphi = limit_dphi / grad_dphi
+        tol_phi = limit_phi / grad_phi
+
+    tol = np.fmin(tol_dphi, tol_phi)
+    del tol_dphi, tol_phi
+    tol[~np.isfinite(tol)] = np.nan
+    return tol.astype(np.float32)
+
 
 def systematic_sensitivity(
     grid: dict[str, np.ndarray],
@@ -191,9 +240,9 @@ def systematic_sensitivity(
         dphi        the inter-axis offset. An error here degrades the axial
                     ratio, which is what actually ruins an LP-to-CP design.
 
-    Both are computed, with the partial derivatives kept so the two contributions
-    can be inspected separately. The `*_da` fields are per mm of `a`, the `*_db`
-    fields per mm of `b`.
+    Both are computed, and their separate contributions are summed into a single
+    gradient magnitude per quantity. The `*_da` part is per mm of `a`, the `*_db`
+    part per mm of `b`.
 
     `b` varies along the `ratio` axis at fixed `a` (b = a/ratio), so the
     derivative with respect to `b` follows from the `ratio` derivative by the
@@ -203,15 +252,27 @@ def systematic_sensitivity(
 
     Returns a dict of fields:
 
-        d_phi_da, d_phi_db        deg per mm
-        d_dphi_da, d_dphi_db      deg per mm
         sens_phi                  |d_phi_da|*da + |d_phi_db|*db, deg
         sens_dphi                 |d_dphi_da|*da + |d_dphi_db|*db, deg
+        bias_tol                  largest common bias still inside the limits, mm
+
+    The individual partials are computed but not kept. Nothing downstream reads
+    them, and each one is a full float32 grid field (187 MB at the current
+    resolution), so retaining ten of them is what got this script OOM-killed.
     """
     a_values = grid["a_values"].astype(np.float64)
     ratio_values = grid["ratio_values"].astype(np.float64)
 
-    # The two derivatives need DIFFERENT unwraps, and sharing one corrupts both.
+    da = 2 * step_cells * float(a_values[1] - a_values[0])
+    dr = 2 * step_cells * float(ratio_values[1] - ratio_values[0])
+
+    # Chain rule from ratio to b, evaluated on the grid.
+    A, R = np.meshgrid(a_values, ratio_values, indexing="ij")
+    with np.errstate(divide="ignore", invalid="ignore"):
+        db_from_dr = -(R**2) / A
+    del A, R
+
+    # Both derivatives need DIFFERENT unwraps, and sharing one corrupts both.
     #
     # Unwrapping along the ratio axis adds a multiple of 360 to whole columns in
     # order to make adjacent ratios continuous. That multiple depends on `a`, so
@@ -225,78 +286,53 @@ def systematic_sensitivity(
     # cumulative sum over the phase differences, so one NaN makes every later
     # element of that row NaN, and invalid-geometry points are scattered through
     # the grid.
-    def unwrap_along(field: np.ndarray, axis: int) -> np.ndarray:
-        return unwrap_masked(field, axis=axis, valid=np.isfinite(field))
+    #
+    # MEMORY: the derivatives act only along the `a` and `ratio` axes, so every
+    # height is an independent two-dimensional problem. Working one slab at a
+    # time keeps the float64 working set at a few tens of megabytes instead of
+    # several gigabytes. Only the three reduced fields are accumulated.
+    out = {key: np.full(grid["phi_major"].shape, np.nan, dtype=np.float32)
+           for key in ("sens_phi", "sens_dphi", "bias_tol")}
 
-    phi_da = unwrap_along(grid["phi_major"], axis=1)
-    phi_dr = unwrap_along(grid["phi_major"], axis=2)
-    dphi_da_field = unwrap_along(grid["dphi"], axis=1)
-    dphi_dr_field = unwrap_along(grid["dphi"], axis=2)
-
-    da = 2 * step_cells * float(a_values[1] - a_values[0])
-    dr = 2 * step_cells * float(ratio_values[1] - ratio_values[0])
-
-    # Chain rule from ratio to b, evaluated on the grid.
-    A, R = np.meshgrid(a_values, ratio_values, indexing="ij")
-    with np.errstate(divide="ignore", invalid="ignore"):
-        db_from_dr = -(R**2) / A
-
-    def pair(field_da: np.ndarray, field_dr: np.ndarray,
-             prefix: str) -> dict[str, np.ndarray]:
-        d_da = _central_difference(field_da, axis=1, step_cells=step_cells) / da
-        d_dr = _central_difference(field_dr, axis=2, step_cells=step_cells) / dr
+    def pair(field_da: np.ndarray, field_dr: np.ndarray) -> np.ndarray:
+        # A slab is (n_a, n_ratio): axis 0 is `a`, axis 1 is `ratio`. Each field
+        # was unwrapped along its own axis, so it must be differenced along that
+        # same axis -- differencing the ratio-unwrapped field along `a` would
+        # return a derivative in the wrong direction and leave the result finite
+        # but wrong, which is worse than a NaN.
+        d_da = _central_difference(field_da, axis=0, step_cells=step_cells) / da
+        d_dr = _central_difference(field_dr, axis=1, step_cells=step_cells) / dr
         d_db = d_dr * db_from_dr
+        del d_dr
 
         # Total gradient magnitude for a common bias on both semi-axes. This is
         # the quantity that matters when the printer is uniformly off: the
         # change per mm of simultaneous a and b shift.
-        gradient = np.abs(d_da) + np.abs(d_db)
+        return np.abs(d_da) + np.abs(d_db)
 
-        return {
-            f"d_{prefix}_da": d_da,
-            f"d_{prefix}_db": d_db,
-            f"grad_{prefix}": gradient,
-            f"sens_{prefix}": gradient * delta_a_mm,
-        }
+    for index in range(grid["phi_major"].shape[0]):
+        phi = grid["phi_major"][index]
+        dphi = grid["dphi"][index]
 
-    out: dict[str, np.ndarray] = {}
-    out.update(pair(phi_da, phi_dr, "phi"))
-    out.update(pair(dphi_da_field, dphi_dr_field, "dphi"))
+        # Unwrap each slab along both axes, separately, then difference along the
+        # axis that matches the unwrap and discard the other copy immediately.
+        phi_da = unwrap_masked(phi, axis=0, valid=np.isfinite(phi))
+        phi_dr = unwrap_masked(phi, axis=1, valid=np.isfinite(phi))
+        dphi_da_field = unwrap_masked(dphi, axis=0, valid=np.isfinite(dphi))
+        dphi_dr_field = unwrap_masked(dphi, axis=1, valid=np.isfinite(dphi))
+        del phi, dphi
+
+        grad_phi = pair(phi_da, phi_dr)
+        del phi_da, phi_dr
+        grad_dphi = pair(dphi_da_field, dphi_dr_field)
+        del dphi_da_field, dphi_dr_field
+
+        out["sens_phi"][index] = grad_phi * delta_a_mm
+        out["sens_dphi"][index] = grad_dphi * delta_a_mm
+        out["bias_tol"][index] = bias_tolerance_from_gradient(grad_phi, grad_dphi)
+        del grad_phi, grad_dphi
+
     return out
-
-
-def bias_tolerance(
-    grid: dict[str, np.ndarray],
-    limit_dphi: float = config.SENS_DPHI_MAX_DEG,
-    limit_phi: float = config.SENS_PHI_MAX_DEG,
-) -> np.ndarray:
-    """
-    Largest common bias each grid point tolerates, in mm.
-
-    Sensitivity is linear in the bias, so computing it for several bias values
-    would produce the same information scaled — the useful quantity is the
-    inverse: how much error this point can absorb before it breaches the limits.
-
-        bias_tol = limit / (|d(quantity)/da| + |d(quantity)/db|)
-
-    evaluated for both quantities and reduced to the tighter of the two. A large
-    value means a robust point; a small value means the geometry is fragile and
-    would need a better printer to be usable.
-
-    Storing this rather than a sensitivity at one assumed bias lets the coverage
-    stage ask a question the single-bias version could not: how much phase can be
-    covered at a given tolerance, and where does the design have to fall back to
-    a better printer.
-
-    Returns mm, NaN where the gradient is unusable.
-    """
-    with np.errstate(divide="ignore", invalid="ignore"):
-        tol_dphi = limit_dphi / grid["grad_dphi"]
-        tol_phi = limit_phi / grid["grad_phi"]
-
-    tol = np.fmin(tol_dphi, tol_phi)
-    tol[~np.isfinite(tol)] = np.nan
-    return tol
 
 
 def random_sensitivity(
@@ -318,11 +354,12 @@ def random_sensitivity(
 
     Returns the scatter in degrees per mm.
     """
-    sigma = grid["sigma_dphi"].astype(np.float64)
+    sigma = grid["sigma_dphi"]
     a_values = grid["a_values"].astype(np.float64)
 
-    da = 2 * step_cells * float(a_values[1] - a_values[0])
-    return np.sqrt(2.0) * sigma / da
+    # Kept in float32 throughout: the float64 copy of a full grid field is 375 MB.
+    da = np.float32(2 * step_cells * float(a_values[1] - a_values[0]))
+    return np.multiply(sigma, np.float32(np.sqrt(2.0)) / da, dtype=np.float32)
 
 
 def add_sensitivities(
@@ -337,9 +374,6 @@ def add_sensitivities(
     Added keys, with units stated because they are easy to confuse:
 
         slope_da                        deg/mm   local slope of phi_major along a
-        d_phi_da, d_phi_db              deg/mm   phase delay per mm of each semi-axis
-        d_dphi_da, d_dphi_db            deg/mm   offset per mm of each semi-axis
-        grad_phi, grad_dphi             deg/mm   |d/da| + |d/db|, for a common bias
         sens_phi                        deg      phase error at the assumed bias
         sens_dphi                       deg      offset error at the assumed bias
         bias_tol                        mm       largest bias this point tolerates
@@ -355,19 +389,20 @@ def add_sensitivities(
     carries no information a run at another would add. What varies between points
     is how much error each can absorb, and that is what `bias_tol` states
     directly.
+
+    The partial derivatives are deliberately NOT kept. Nothing downstream reads
+    them, and at the current resolution each is a 187 MB field.
     """
     grid["slope_da"] = local_slope_da(
         grid["phi_major"], grid["a_values"], step_cells,
     )
 
-    sys_fields = systematic_sensitivity(
+    grid.update(systematic_sensitivity(
         grid, delta_a_bias, delta_b_bias, step_cells,
-    )
-    grid.update(sys_fields)
-
-    grid["bias_tol"] = bias_tolerance(grid)
+    ))
     grid["sens_rand"] = random_sensitivity(grid, step_cells)
     return grid
+
 
 def report_convergence(
     grid: dict[str, np.ndarray],
@@ -408,8 +443,8 @@ def report_convergence(
 
     for step in steps:
         work = {k: v for k, v in grid.items()
-                if k not in ("sens_phi", "sens_dphi", "d_phi_da", "d_phi_db",
-                             "d_dphi_da", "d_dphi_db", "slope_da", "sens_rand")}
+                if k not in ("sens_phi", "sens_dphi", "bias_tol",
+                             "slope_da", "sens_rand")}
         add_sensitivities(work, bias_a, bias_b, step_cells=step)
 
         def stats(key: str) -> tuple[float, float, float]:

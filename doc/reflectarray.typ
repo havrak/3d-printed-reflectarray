@@ -1000,7 +1000,7 @@ The comparison the figure is there to support is between the two panels — wher
 
 #align(center)[
   #figure(
-    image("../simulations/data/uc_sensitivity.pdf", width: 100%),
+    image("../simulations/data/statistics/uc/uc_sensitivity.pdf", width: 100%),
     caption: [Tolerated bias and phase sensitivity along the tuning variable, one curve per height. In the left panel higher is better; in the right panel lower is better.],
   ) <fig_uc_sensitivity>
 ]
@@ -1012,7 +1012,7 @@ Both panels are error magnitudes, so in both of them bright is bad.
 
 #align(center)[
   #figure(
-    image("../simulations/data/uc_uncertainty.pdf", width: 100%),
+    image("../simulations/data/statistics/uc/uc_uncertainty.pdf", width: 100%),
     caption: [Model spread and printer sensitivity across the design space, at the median height. Both panels show error magnitudes; bright is bad in both.],
   ) <fig_uc_uncertainty>
 ]
@@ -1024,7 +1024,7 @@ It also explains why the tolerated bias does not simply improve as the ratio gro
 
 #align(center)[
   #figure(
-    image("../simulations/data/uc_sensitivity_vs_ratio.pdf", width: 92%),
+    image("../simulations/data/statistics/uc/uc_sensitivity_vs_ratio.pdf", width: 92%),
     caption: [Tolerated bias and phase sensitivity against elongation, one curve per height. Higher tolerated bias is better; lower phase sensitivity is better.],
   ) <fig_uc_sensitivity_ratio>
 ]
@@ -1060,7 +1060,7 @@ The figure is the object the covering algorithm operates on: the selection probl
 
 #align(center)[
   #figure(
-    image("../simulations/data/uc_coverage.pdf", width: 92%),
+    image("../simulations/data/statistics/uc/uc_coverage.pdf", width: 92%),
     caption: [Achievable reflected phase per pillar height, after all filters. Gaps are as informative as the bars.],
   ) <fig_uc_coverage>
 ]
@@ -1166,12 +1166,12 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 
 The surrogate predicts the response of a given geometry, and thus enables to run optimization to achieve every needes phase delay and ensude correct $Delta phi$.
 
-Although error of the surrogate model is quite small it's still worth to make sure that selected cells are as accurate as possible. 
-To do this for any needed phase delay $phi$ geometric sizes are retrieved from the model and used to seed an optimizer that's using CST directly. 
+Although error of the surrogate model is quite small it's still worth to make sure that selected cells are as accurate as possible.
+To do this for any needed phase delay $phi$ geometric sizes are retrieved from the model and used to seed an optimizer that's using CST directly.
 In addition this step fixes issue where the surrogate model is computed on a discrete grid - thus $phi$ and $Delta phi$ values don't match exactly.
 Here an configuration close in behaviour is picked and optimize to achieve exact paramters.
 
-This step isn't strictly neede on $epsilon_r = 4.5$ where manufacturing tolerances will make any small improvement here meaningless, but at higher permittivites where the model perforamnce is slightly degredad it's a needed step. 
+This step isn't strictly neede on $epsilon_r = 4.5$ where manufacturing tolerances will make any small improvement here meaningless, but at higher permittivites where the model perforamnce is slightly degredad it's a needed step.
 
 
 == The Problem the Search Solves
