@@ -83,6 +83,7 @@
   )
 }
 
+#let OUTDATED = warn("OUTDATED")
 #let DELETE = warn("DELETE")
 #let WARN = warn("WARN")
 #let TODO = todo("TODO")

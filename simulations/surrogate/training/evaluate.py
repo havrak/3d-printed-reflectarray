@@ -424,40 +424,6 @@ column key
   s_dphi    same, for the inter-axis offset
   z         phi RMS error divided by s_phi/sqrt(M); 1 means calibrated
   cov       fraction whose phi error falls inside the claimed 95% interval
-
-Why the spread is circular
-  phi_major and dphi are wrapped angles. A linear standard deviation is only
-  meaningful for angles sharing a branch: two members predicting +179 and -179
-  degrees differ by 2 degrees, but np.std reports 358. Because the phase sweeps
-  the full circle as `a` varies, some fraction of any group sits near the wrap
-  point, and those samples dominate an RMS aggregate -- five percent at 180
-  degrees among the rest at 2 degrees already gives about 40 degrees of apparent
-  spread.
-
-  The circular standard deviation, sqrt(-2 ln R) with R the mean resultant
-  length, is branch independent and reduces to the ordinary standard deviation
-  for small spreads.
-
-Why z and cov are computed this way
-  The error is that of the ENSEMBLE MEAN. The spread s_phi is that of a SINGLE
-  member at a fixed input. Averaging M roughly independent predictions reduces
-  the scatter about the truth by sqrt(M), so the mean should sit about
-  s_phi/sqrt(M) from the truth, not s_phi.
-
-  Both sides of z are second-moment quantities, RMS error against RMS spread, so
-  a calibrated ensemble gives z ~ 1 with no conversion constant. Comparing MAE
-  against a spread instead would require the factor sqrt(2/pi) ~ 0.8, which is a
-  property of the Gaussian, not of the ensemble.
-
-  cov is built per sample from the same s_phi/sqrt(M) interval. 95% is
-  calibrated; well below means the spread understates the error of the mean,
-  which happens where the members are strongly correlated.
-
-Why both MAE and RMS are reported
-  MAE is the intuitive typical error. RMS weights large errors quadratically,
-  which is what matters for a design decision: one badly mispredicted element
-  can send the search to the wrong geometry even when the typical element is
-  accurate.
 """
 
 

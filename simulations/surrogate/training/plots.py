@@ -110,7 +110,7 @@ def plot_error_vs_a(rows: list[dict], out_dir: Path, tol: float) -> list[Path]:
                label=f"{tol:g} deg tolerance")
     ax.set_xlabel("$a$ (mm)")
     ax.set_ylabel("within tolerance (%)")
-    ax.set_ylim(0, 102)
+    ax.set_ylim(90, 102)
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=8)
     fig.tight_layout()

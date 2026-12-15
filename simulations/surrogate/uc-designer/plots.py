@@ -183,10 +183,10 @@ def plot_sensitivity(grid: dict, out_path: Path) -> None:
     axes[1].legend(fontsize=6, ncol=2)
 
     fig.suptitle(
-        f"Process tolerance along the tuning variable   "
-        f"(assumed bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
-        fontsize=10,
-    )
+            f"Process tolerance along the tuning variable   "
+            f"(assumed bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
+            fontsize=10,
+            )
 
     fig.tight_layout()
     fig.savefig(out_path)
@@ -232,22 +232,22 @@ def plot_uncertainty(grid: dict, out_path: Path) -> None:
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
 
     panels = (
-        (axes[0], grid["sigma_dphi"][i], stages["valid"], None,
-         f"model spread σ(Δφ) at H={h_values[i]:.1f} mm (deg)"),
-        (axes[1], grid["sens_dphi"][i], stages["dphi"],
-         config.SENS_DPHI_MAX_DEG,
-         f"Δφ shift at {config.DELTA_A_BIAS_MM * 1000:.0f} um bias, "
-         f"Δφ=90 deg cells (deg)"),
-    )
+            (axes[0], grid["sigma_dphi"][i], stages["valid"], None,
+             f"model spread σ(Δφ) at H={h_values[i]:.1f} mm (deg)"),
+            (axes[1], grid["sens_dphi"][i], stages["dphi"],
+             config.SENS_DPHI_MAX_DEG,
+             f"Δφ shift at {config.DELTA_A_BIAS_MM * 1000:.0f} um bias, "
+             f"Δφ=90 deg cells (deg)"),
+            )
 
     for ax, raw, mask, vmax, title in panels:
         field = np.where(mask, raw, np.nan).T   # transpose so ratio is on y
         im = ax.imshow(
-            field, origin="lower", aspect="auto",
-            extent=[grid["a_values"][0], grid["a_values"][-1],
-                    grid["ratio_values"][0], grid["ratio_values"][-1]],
-            vmin=0, vmax=vmax,
-        )
+                field, origin="lower", aspect="auto",
+                extent=[grid["a_values"][0], grid["a_values"][-1],
+                        grid["ratio_values"][0], grid["ratio_values"][-1]],
+                vmin=0, vmax=vmax,
+                )
         ax.set_xlabel("a (mm)")
         ax.set_ylabel("ratio")
         ax.set_title(title, fontsize=9)
@@ -349,26 +349,28 @@ def plot_sensitivity_vs_ratio(grid: dict, out_path: Path) -> None:
                     label=f"floor {config.BIAS_TOL_MIN_MM * 1000:.0f} um")
     axes[0].set_ylabel("tolerated bias (um)")
     axes[0].set_title("Printer tolerance vs ratio\n(higher is better)")
-    axes[0].set_yscale("log")
+    # axes[0].set_yscale("log")
+    axes[0].set_ylim(bottom=0, top=30)
     axes[0].legend(fontsize=6, ncol=2)
 
     axes[1].axhline(config.SENS_PHI_MAX_DEG, ls="--", c="r", lw=1.2,
                     label=f"limit {config.SENS_PHI_MAX_DEG:.1f}")
     axes[1].set_ylabel("phase sensitivity (deg)")
-    axes[1].set_title("Phase sensitivity vs ratio\n(costs gain only)")
+    axes[1].set_title("Phase sensitivity vs ratio\n(lower is better)")
     axes[1].legend(fontsize=6)
+    axes[1].set_ylim(bottom=0, top=15)
+
 
     for ax in axes:
         ax.grid(alpha=0.3)
         ax.set_xlabel("ratio  a/b")
         ax.set_xlim(ratio_values[0], ratio_values[-1])
-        ax.set_ylim(bottom=0, top=15)
 
     fig.suptitle(
-        f"Process sensitivity across elongation   "
-        f"(bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
-        fontsize=10,
-    )
+            f"Process sensitivity across elongation   "
+            f"(bias {config.DELTA_A_BIAS_MM * 1000:.0f} um)",
+            fontsize=10,
+            )
 
     fig.tight_layout()
     fig.savefig(out_path)
@@ -439,9 +441,9 @@ def plot_ratio_utilisation(grid: dict, out_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 
 def reduce_over_ratio(
-    grid: dict[str, np.ndarray],
-    keys: tuple[str, ...],
-) -> dict[str, np.ndarray]:
+        grid: dict[str, np.ndarray],
+        keys: tuple[str, ...],
+        ) -> dict[str, np.ndarray]:
     """
     Collapse the `a` axis, leaving one value per (height, ratio).
 
@@ -490,7 +492,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="run directory holding the grid and CSVs")
     parser.add_argument("--out", type=Path, default=None,
                         help="output directory for the figures; "
-                             "default is the run directory")
+                        "default is the run directory")
     args = parser.parse_args(argv)
 
     run_dir = args.dir.resolve()
