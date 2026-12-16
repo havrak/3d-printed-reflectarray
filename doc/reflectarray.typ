@@ -1515,7 +1515,7 @@ for stage in 1..MAX_STAGES:
   - Slot 0 is the major axis and slot 1 the minor axis for every $phi_"az"$, so no search and no magnitude comparison is involved and the labels cannot swap between cells.
 - The order of operations is fixed, and it matters.
   + the impedance correction $R = D S D^(-1)$ comes first, because $D$ is diagonal in the port basis and a rotation would destroy that.
-  + the de-embedding phase $e^(-j 2 k_0 d cos theta)$ is scalar and commutes with everything, so it can be applied at any point.
+  + the de-embedding phase is scalar and commutes with everything, so it can be applied at any point; which of the two forms is used, and what $d$ is, is settled in the section below.
   + the congruence at $theta_c = 45 degree + phi_"az"$ produces $r_u$ and $r_v$ in the pillar basis.
   + the excitation vector is rotated by the same angle, $E_u = c E_t + s E_m$ and $E_v = -s E_t + c E_m$, which is analytic and needs no extra solve.
 - The reported quantities are $arg r_u$, $arg r_v$, $Delta phi = arg r_v - arg r_u$, $|r_u / r_v|$ and the axial ratio.
@@ -1530,6 +1530,26 @@ for stage in 1..MAX_STAGES:
   - The library is indexed by $(a, "ratio")$ and the design variable is still $phi_R$ at normal incidence; the oblique data is a correction applied at aperture level.
   - It also does not touch the eigenbasis search: that search keeps running at $theta = 0$, where it is needed and where it is validated against the known $45 degree$ orientation.
   - At oblique incidence the principal phases are read from the fixed congruence above, and the recovered angle is used only as a diagnostic of how much diagonal symmetry the solve retained.
+
+== The De-embedding Distance
+
+- The distance $d$ in the phase factor is the empty space between the port and the cell, and it is read off the model rather than assumed.
+  - CST expands the simulation domain beyond the structure by `OpenAddSpaceFactor` times a *half* wavelength, so the added space is $d_"space" = "factor" / 2 dot lambda$.
+  - The factor in the model is $0.5$, which makes $d_"space" = 0.25 lambda (f_"ref") = 2.498$~mm at $30$~GHz.
+  - The structure itself is the dielectric substrate plus the pillar, so
+    $ d = H_"base" + H_"pillar" + 0.25 lambda (f_0) $
+    which is $0.6 + H_"pillar" + 2.498$~mm for this model.
+  - At the tallest pillar the sweep uses this reaches $d = 17.1$~mm, or $1.71 lambda$, and $2 k_0 d approx 21.5$~rad: the phase cannot be dropped.
+- Two details of that formula are easy to get wrong.
+  - The reference frequency is the centre of the *monitors*, not the centre of the solver frequency range, so $d_"space"$ moves if the monitor list changes. The monitor list is frozen before any dataset is extracted.
+  - $d$ depends on $H_"pillar"$, so it must be taken per cell rather than as one constant for the sweep.
+- The quantity to remove is the difference from normal incidence, not the whole propagation phase.
+  - The existing dataset was extracted without any de-embedding, so it carries $e^(-j 2 k_0 d)$ at every point and the design values are consistent with that.
+  - The oblique sweep is therefore corrected by
+    $ e^(+j 2 k_0 d (cos theta - 1)) $
+    which is exactly $1$ at $theta = 0$ and leaves the baseline point bit-identical to the dataset.
+  - The two-way path is the factor $2$: the wave travels down to the surface and back up, so the measured phase sweeps $2 k_0 d$ per unit of $cos theta$.
+  - The check is a straight line: the measured phase against $(cos theta - 1)$ has slope $2 k_0 d$, which recovers $d$ from the data alone, with no geometric assumption.
 
 == Reference Impedance at Oblique Incidence
 
