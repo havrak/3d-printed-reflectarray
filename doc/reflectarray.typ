@@ -316,7 +316,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   $
     cal(L) = "MSE"_4 (bold(y), hat(bold(y))) + w_"slope" "MSE"(dot(phi), hat(dot(phi))) + lambda_"pass" "mean"("ReLU"(|hat(R)| - 1)^2)
   $
-  - Because all targets are z-scored before the loss is evaluated, $w_"slope"$ is directly interpretable as the relative weight of the slope term, and a small value such as $0.1$ keeps it as a soft regulariser rather than letting a quantity measured in $"deg"\/"GHz"$ dominate.
+  - Because all targets are z-scored before the loss is evaluated, $w_"slope"$ is directly interpretable as the relative weight of the slope term, and a small value such as $0.1$ keeps it as a soft regulariser rather than letting a quantity measured in $"deg"/"GHz"$ dominate.
   - The passivity term is zero whenever $|hat(R)| <= 1$ and therefore cannot distort well-behaved predictions;
     - It only acts where the model would otherwise predict gain, a failure mode an unconstrained regression can exhibit near resonance.
     - Maybe redundant, i don't think model will predict gain outside of couple first epochs. And maybe even there not.
@@ -369,7 +369,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - *This formulation does not apply to the present problem.*
   - The network here maps design parameters to a response, $ (a, "ratio", epsilon_r, H) |-> bold(R) $.
   - There are no spatial coordinates in the input, so there is no differential operator to apply and $cal(L)_"PDE"$ is undefined.
-  - Writing Maxwell's equations in terms of $d bold(R) \/ d a$ is not a physics residual.
+  - Writing Maxwell's equations in terms of $d bold(R) / d a$ is not a physics residual.
 - The distinction is definitional rather than a matter of degree: a model trained purely by supervised learning is not a PINN, regardless of how much physics enters its inputs. The loose reading of the original framework has blurred this.
 - Two further properties of PINNs work against their use here.
   - They are formulated for a single instance of a PDE, that is one set of boundary conditions and material parameters, whereas the requirement is a map over a five-dimensional parameter space.
@@ -430,9 +430,9 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 
 == Geometric Validity
 - Not every simulated configuration is physically realizable.
-  - The ellipse major axis is rotated $45 degree$ relative to the array axes, so its axis-aligned bounding box has half-extent $sqrt((a^2 + b^2)\/2)$ with $b = a slash "ratio"$.
+  - The ellipse major axis is rotated $45 degree$ relative to the array axes, so its axis-aligned bounding box has half-extent $sqrt((a^2 + b^2)/2)$ with $b = a slash "ratio"$.
   - Requiring that box to stay inside the cell gives the largest usable semi-major axis
-    $ a_max = P/2 dot sqrt(2)\/sqrt(1 + 1\/"ratio"^2) $
+    $ a_max = P/2 dot sqrt(2)/sqrt(1 + 1/"ratio"^2) $
   - A larger `ratio` therefore permits a longer major axis, since the same elongation that lengthens the ellipse also shrinks its bounding box.
     - This was one of the reasons for development of CST Sweep Runner tool which supports constrains and also avoids problems where CST slow down's dramatically when CST stores many results.
 - Applying a validity clearance of 0.01 mm removes a few percent of the configurations; the surviving counts per combination are in the table above.
@@ -553,31 +553,31 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - All features are normalized to the design frequency, so that the $30$ to $15$~GHz scaling leaves them invariant.
 
 ==== Geometric and Material Features
-- *Cell footprint* $P \/ lambda_0$, the periodicity normalized to the design wavelength.
+- *Cell footprint* $P / lambda_0$, the periodicity normalized to the design wavelength.
   - Rather self explanatory, size of the UC needs to be captured by some parameter and $P_"ratio"$ is all things consider suited for it.
   - While parameter like Fill Fraction uses $P_"ratio"$ it's not recoverable from it - two cells can share a fill fraction while having different electrical size, and the electrical size sets the mutual coupling between adjacent elements, the grating-lobe threshold, and the lateral cutoff of the modes trapped in the cell. All three shift the phase response.
-- *Normalized ellipse size* $a \/ P$, the semi-major axis relative to the cell.
+- *Normalized ellipse size* $a / P$, the semi-major axis relative to the cell.
   - The ellipse is described relative to the cell rather than in millimeters because the lateral boundary condition and the coupling to neighbours are governed by how much of the cell the pillar occupies, not by its absolute physical size.
     - For the same reason it also isn't scaled relative to $lambda_g$
   - It is the swept tuning variable, and it is retained directly rather than only through derived quantities because the phase response is not monotonic in it
     - It rises through resonance and then falls, so the network needs the coordinate itself in order to locate the resonance.
     - Of course resonance location is then also heavily affected by the aspect ratio or effective permittivities.
   - At worst this introduces a redundant representation alongside the fill fraction, which is the safer failure mode.
-- *Fill fraction* $f = pi a b \/ P^2$, the ellipse area over the cell area.
+- *Fill fraction* $f = pi a b / P^2$, the ellipse area over the cell area.
   - This is the dielectric loading of the cell and the quantity that sets its effective permittivity, so it is much closer to physics than the semi-axis length alone.
   - Note that $P$ here is in millimetres, obtained as $P_"ratio" lambda_0$, so the ratio is dimensionless and invariant under the $30$ to $15$~GHz scaling.
-- *Electrical pillar height* $(H_"pillar" \/ lambda_0) sqrt(epsilon_r)$, and the same for the base layer.
+- *Electrical pillar height* $(H_"pillar" / lambda_0) sqrt(epsilon_r)$, and the same for the base layer.
   - The reflection phase of a grounded dielectric slab is governed by its electrical height, not its physical height, so normalizing by $lambda_0$ and by the refractive index $sqrt(epsilon_r)$ makes the feature scale-free and collapses the two independent variables into the one that matters.
   - The base layer is included separately because it is a structural element whose thickness is not required to scale with the cell.
   - If it is held constant while the frequency halves, the stack is no longer a scaled copy of itself, and the feature has to expose that.
 - *Relative permittivity* $epsilon_r$ itself, which sets the $Q$ of the resonator and therefore how sharp the resonance is.
 
 ==== Anisotropy Features
-- *Aspect ratio* $a \/ b$ itself.
+- *Aspect ratio* $a / b$ itself.
   - This is the direct geometric measure of elongation and controls the separation between the major- and minor-axis resonances, and hence the achievable phase difference.
   - It is kept on a linear scale. The physical chain from geometry to phase difference is
-    $ a\/b -> "shape" -> N_a, N_b -> epsilon_"eff" -> Delta phi $
-    and every step is algebraic or rational, none exponential or logarithmic. There is therefore no mechanism that would make the response logarithmic/exponential in elongation, and a transform would only degrade relative precision in the region where the sampling is densest, namely $a\/b -> 1$.
+    $ a/b -> "shape" -> N_a, N_b -> epsilon_"eff" -> Delta phi $
+    and every step is algebraic or rational, none exponential or logarithmic. There is therefore no mechanism that would make the response logarithmic/exponential in elongation, and a transform would only degrade relative precision in the region where the sampling is densest, namely $a/b -> 1$.
   - The depolarisation factors $N_a$ and $N_b$ are not carried as separate features.
     - They are deterministic functions of the ratio alone, and their effect on the response enters through the effective permittivities below, so including them as well would add no information.
 
@@ -589,18 +589,18 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 - *Step 1: the mixing rule.*
   - In the theory of mixtures, an inclusion placed in a host is depolarised by an amount that depends only on its shape.
   - The depolarisation factor $N_j$ along principal axis $j$ quantifies the fraction of the internal field removed by this effect; if it is zero the internal field equals the external one @Sihvola1999.
-  - The factors of any inclusion satisfy $N_a + N_b + N_z = 1$, and for reference a sphere has $1\/3$ along each axis, a disc has $(1, 0, 0)$ and a needle $(0, 1\/2, 1\/2)$ @Sihvola1999.
+  - The factors of any inclusion satisfy $N_a + N_b + N_z = 1$, and for reference a sphere has $1/3$ along each axis, a disc has $(1, 0, 0)$ and a needle $(0, 1/2, 1/2)$ @Sihvola1999.
   - For aligned ellipsoidal inclusions the anisotropic Maxwell-Garnett rule then gives the effective permittivity along axis $j$ as @Sihvola1999
     $
       epsilon_("eff",j) = epsilon_m (epsilon_m + (epsilon_p - epsilon_m)(N_j + f(1 - N_j))) / (epsilon_m + (epsilon_p - epsilon_m) N_j (1 - f))
     $
-    where $epsilon_m$ is the host, $epsilon_p$ the inclusion and $f$ the volume fraction. The rule returns $epsilon_m$ as $f -> 0$, and recovers the familiar spherical form when $N_j = 1\/3$.
-  - In this work the host is air ($epsilon_m = 1$), the inclusion is the printed dielectric ($epsilon_p = epsilon_r$), and the volume fraction is the fill fraction $f = pi a b \/ P^2$.
+    where $epsilon_m$ is the host, $epsilon_p$ the inclusion and $f$ the volume fraction. The rule returns $epsilon_m$ as $f -> 0$, and recovers the familiar spherical form when $N_j = 1/3$.
+  - In this work the host is air ($epsilon_m = 1$), the inclusion is the printed dielectric ($epsilon_p = epsilon_r$), and the volume fraction is the fill fraction $f = pi a b / P^2$.
 - *Step 2: the depolarisation factors of an elliptical cylinder.*
   - Sihvola gives the factors for ellipsoids, including closed forms for prolate and oblate spheroids, but not for cylinders @Sihvola1999.
   - The spheroid is the wrong shape class here anyway: a spheroid is a closed surface of revolution, whereas the pillar has a constant elliptical cross-section and flat ends.
   - The correct shape class is the elliptical cylinder, for which @Zhang2015 give the transverse factors
-    $ N_a = b\/(a + b), quad N_b = a\/(a + b), quad N_z = 0 $
+    $ N_a = b/(a + b), quad N_b = a/(a + b), quad N_z = 0 $
     with $N_a + N_b + N_z = 1$. The factors are named after the semi-axis they belong to rather than after a coordinate direction, because the ellipse is rotated by $45 degree$ relative to the array axes and the usual $x, y, z$ labels would be ambiguous here.
   - Zhang and Wu write the rule in an implicit, shape-weighted form rather than the explicit form used above:
     $
@@ -608,7 +608,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
     $
     Rearranging for $epsilon_("eff",j)$ yields the explicit expression given in step 1, so the two are the same relation. They state explicitly that in the quasi-static limit their result is exactly the Maxwell-Garnett rule @Zhang2015.
   - Two checks confirm the identification.
-    - The circular limit $a = b$ returns $(1\/2, 1\/2, 0)$, consistent with Sihvola's statement that a circle corresponds to a depolarisation factor of $1\/2$ @Sihvola1999.
+    - The circular limit $a = b$ returns $(1/2, 1/2, 0)$, consistent with Sihvola's statement that a circle corresponds to a depolarisation factor of $1/2$ @Sihvola1999.
     - The thin-strip limit $b -> 0$ returns $(0, 1, 0)$, consistent with the needle limit @Sihvola1999.
   - Physically the behavior is the expected one: for a pillar elongated along $a$, a field applied along $a$ is barely depolarised, so $N_a$ is small, while a field across the minor axis sees $N_b -> 1$.
   - The anisotropy of the cell enters through $N_a != N_b$ alone. In the source's notation the factors associated with the surrounding cavity cancel for a square lattice, so no anisotropy is contributed by the lattice itself @Zhang2015.
@@ -627,12 +627,12 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
     columns: 4,
     align: (left, left, left, left),
     [*Feature*], [*Expression*], [*Units*], [*Purpose*],
-    [`p_ratio`], [$P \/ lambda_0$], [--], [electrical size of the cell; coupling, grating lobes],
-    [`a_over_P`], [$a \/ P$], [--], [normalized ellipse size; locates the resonance],
-    [`fill_fraction`], [$pi a b \/ P^2$], [--], [dielectric loading of the cell],
-    [`h_pillar_electrical`], [$(H_"pillar"\/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the pillar],
-    [`h_base_electrical`], [$(H_"base"\/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the base],
-    [`ratio`], [$a\/b$], [--], [geometric elongation; drives $Delta phi$],
+    [`p_ratio`], [$P / lambda_0$], [--], [electrical size of the cell; coupling, grating lobes],
+    [`a_over_P`], [$a / P$], [--], [normalized ellipse size; locates the resonance],
+    [`fill_fraction`], [$pi a b / P^2$], [--], [dielectric loading of the cell],
+    [`h_pillar_electrical`], [$(H_"pillar"/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the pillar],
+    [`h_base_electrical`], [$(H_"base"/lambda_0)sqrt(epsilon_r)$], [--], [electrical height of the base],
+    [`ratio`], [$a/b$], [--], [geometric elongation; drives $Delta phi$],
     [`eps_r`], [$epsilon_r$], [--], [resonator Q],
     [`eps_eff_major`], [MG with $N_a$, $f$], [--], [loading seen by the major axis],
     [`eps_eff_minor`], [MG with $N_b$, $f$], [--], [loading seen by the minor axis],
@@ -654,7 +654,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
 === Outputs
 - The network predicts the real and imaginary parts of both principal reflection coefficients at the design frequency, plus one frequency-domain descriptor:
   $ bold(y) = [ "Re"(R_"major"), "Im"(R_"major"), "Re"(R_"minor"), "Im"(R_"minor"), dot(phi)_"major" ] $
-  - $dot(phi)_"major"$ is the major-axis phase slope in $"deg"\/"GHz"$, obtained as the gradient of a least-squares linear fit of the unwrapped phase across the simulated band.
+  - $dot(phi)_"major"$ is the major-axis phase slope in $"deg"/"GHz"$, obtained as the gradient of a least-squares linear fit of the unwrapped phase across the simulated band.
     - A linear fit is used rather than a two-point difference because the band is narrow and finite differencing would amplify numerical noise.
   - The slope is the standard proxy for element bandwidth: what limits a reflectarray is the *variation* of phase with frequency, not its absolute value.
     - Spread is a consequence of the slope plus curvature, so predicting both would be redundant and potentially inconsistent.
@@ -748,7 +748,7 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
   - It estimates a mean and a standard deviation from data, so it is subject to the same leakage argument as any other fitted step. Even though the leakage here is fairly small and often just accepted.
   - Fitting on a set that includes validation rows encodes the location and spread of those rows in the coefficients.
     - The model never sees their labels, but every prediction it makes is shifted by knowledge of where those inputs lie.
-  - The magnitude is small: a scaler is a two-parameter model fitted on hundreds of points, so the mean of a subset differs from the mean of the whole by roughly $sigma \/ sqrt(n)$.
+  - The magnitude is small: a scaler is a two-parameter model fitted on hundreds of points, so the mean of a subset differs from the mean of the whole by roughly $sigma / sqrt(n)$.
   - It is nonetheless the same failure mode as leaking a feature-selection step, so it is avoided rather than tolerated.
 - *Cross-validation and hyperparameter tuning.*
   - The scaling coefficients are computed separately for every split, from that split's training rows only, and applied to its validation rows.
@@ -870,8 +870,8 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
 - *cov* is the fraction of samples whose phase error falls inside the interval the spread claims. 95~% is calibrated; well below means the spread understates the error.
 - *The ensemble spread describes a single member, not the ensemble mean.*
   - The error is computed from the *mean* of the $M$ members. The spread is the standard deviation *across* the members at a fixed input, which is the uncertainty of one member.
-  - Averaging $M$ roughly independent predictions reduces the scatter about the truth by $sqrt(M)$. With $M = 10$ the mean should therefore sit about $sigma \/ sqrt(M) approx 0.32 sigma$ from the truth.
-  - The calibration ratio and coverage are accordingly computed against $sigma \/ sqrt(M)$, the expected spread of the mean, rather than against $sigma$. Comparing the error directly with $sigma$ would make a correctly behaving ensemble look conservative by a factor of $sqrt(M)$.
+  - Averaging $M$ roughly independent predictions reduces the scatter about the truth by $sqrt(M)$. With $M = 10$ the mean should therefore sit about $sigma / sqrt(M) approx 0.32 sigma$ from the truth.
+  - The calibration ratio and coverage are accordingly computed against $sigma / sqrt(M)$, the expected spread of the mean, rather than against $sigma$. Comparing the error directly with $sigma$ would make a correctly behaving ensemble look conservative by a factor of $sqrt(M)$.
   - The members are not fully independent, since at $80 %$ geometry coverage two of them share about $64 %$ of their training geometries. The effective $M$ is therefore smaller than the nominal one, so the true reduction lies between $1$ and $sqrt(M)$; the spread remains an upper bound on the error of the mean rather than an estimate of it.
   - That the standard deviation of a bootstrap ensemble is not a calibrated prediction uncertainty, although it correlates with it and can be calibrated afterwards, is documented by @Hirsch2022. That deep ensembles do not necessarily improve calibration, and depend on subtle trade-offs, is shown by @Rahaman2021.
 
@@ -1021,17 +1021,17 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
   - Widening it further smooths over the resonance, where the phase changes fastest and the derivative is largest — exactly where the answer matters.
   - The convergence report resolves this empirically: it recomputes the sensitivities for a sequence of step widths and prints the median, the 95th percentile and the maximum.
     - A statistic that is stable with the step is resolved.
-    - A maximum that falls roughly as $1\/"step"$ is an unwrap artefact.
+    - A maximum that falls roughly as $1/"step"$ is an unwrap artefact.
     - A maximum that falls faster than that means the resonance is narrower than the stencil, and the reported value is a bound rather than an estimate.
 
 - *The two partials are combined as a worst case.*
   - The quantity that constrains the design is the phase change produced by a *common* bias: the printer is off by some amount $delta$ and both semi-axes move by up to $delta$ in either direction, independently.
   - The largest change over that box is therefore
-    $ "grad" = abs(partial phi \/ partial a) + abs(partial phi \/ partial b) $
+    $ "grad" = abs(partial phi / partial a) + abs(partial phi / partial b) $
     and the sensitivity at an assumed bias $Delta$ is $ "sens" = "grad" dot Delta $.
     - Both partials are physically of the same sign, so in the worst case the two contributions add rather than cancel.
     - If defined as
-      $ "sens" =  abs(partial phi \/ partial a + partial phi \/ partial b) dot Delta, $
+      $ "sens" =  abs(partial phi / partial a + partial phi / partial b) dot Delta, $
     it would let one axis grow while the other shrinks and still pass; the implemented form guarantees that every corner of the bias box stays inside the limit.
 
 - *Final stored value.*
@@ -1213,7 +1213,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
   $
   where $bold(x) = (a, "ratio")$ and $"wrap"_(180)$ maps an angle into the half-open interval from $-180 degree$ to $+180 degree$.
 - The two components are not comparable in raw degrees, and a step that trades one against the other needs a common currency. The residual is therefore normalized by an acceptance tolerance per component:
-  $ C(bold(x)) = (Delta phi_"res" \/ Delta phi_"tol")^2 + (phi_"res" \/ phi_"tol")^2 $
+  $ C(bold(x)) = (Delta phi_"res" / Delta phi_"tol")^2 + (phi_"res" / phi_"tol")^2 $
   with $Delta phi_"tol" = phi_"tol" = 0.25 degree$ at present.
 - The cost $C$ is dimensionless and reads directly as a squared number of tolerance units.
   - A point is accepted as converged when each component is within its own tolerance, which corresponds to $C <= 2$.
@@ -1224,7 +1224,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 
 == The Jacobian by Finite Differences
 - The response is a black box, so the derivative has to be measured rather than differentiated. Each column of the Jacobian is a forward difference along one geometry axis:
-  $ J[:, j] approx (bold(r)(bold(x) + h_j bold(e)_j) - bold(r)(bold(x))) \/ h_j $
+  $ J[:, j] approx (bold(r)(bold(x) + h_j bold(e)_j) - bold(r)(bold(x))) / h_j $
 - This costs two additional CST solves per target, one per axis.
   - Together with the reference point that is three samples for the six numbers in a $2 times 2$ Jacobian plus a constant offset, so the system is over-determined and is solved by least squares rather than by exact differencing.
   - The fit is abandoned with an explicit error if the two difference directions come out collinear, because a singular Jacobian carries no usable direction information and any step derived from it would be meaningless.
@@ -1273,7 +1273,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 
 == Keeping the Step Inside the Box
 - The step is then scaled so that it fits inside a box centered on the current point:
-  $ bold(d) arrow.l (bold(d)) / (max_j (|d_j| \/ h_j)) quad "when" max_j (|d_j| \/ h_j) > 1 $
+  $ bold(d) arrow.l (bold(d)) / (max_j (|d_j| / h_j)) quad "when" max_j (|d_j| / h_j) > 1 $
 - The scaling divides the *whole* step by a single number, so its direction is untouched. Only its length changes.
   - Per-axis clipping would instead shorten each component independently, which rotates the step.
   - The direction is the part the Jacobian actually determined: it encodes the ratio in which $a$ and $"ratio"$ must move to trade $phi_"major"$ against $Delta phi$. Rotating the step destroys that ratio, and a step with the wrong ratio does not zero either residual even under the linear model it was derived from.
@@ -1283,7 +1283,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 == Sizing of the Search Box
 - The initial box is derived from the Jacobian, so the search's first move is already scaled to the physics of the region it starts in:
   $
-    h_j = op("clip")(B \/ norm(J_"norm"[:, j]), h_j^"min", h_j^"max"), quad J_"norm" = op("diag")(Delta phi_"tol"^(-1), phi_"tol"^(-1)) J
+    h_j = op("clip")(B / norm(J_"norm"[:, j]), h_j^"min", h_j^"max"), quad J_"norm" = op("diag")(Delta phi_"tol"^(-1), phi_"tol"^(-1)) J
   $
   with $B = 8$ tolerance units of budget.
 - The normalization is what makes a column norm meaningful here.
@@ -1295,7 +1295,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
   - A completely flat axis, with a zero or non-finite norm, is assigned the maximum width rather than triggering a division by zero.
 - The lower clamp exists for a different reason: the search has to be able to express a correction at all, so the box is never allowed below $(0.020, 0.020)$.
 - Since both tolerances are currently equal to $0.25 degree$, the formula collapses to a form that is easier to read in degrees:
-  $ h_j = op("clip")(B dot "tol" \/ norm(J[:, j]), h_j^"min", h_j^"max") $
+  $ h_j = op("clip")(B dot "tol" / norm(J[:, j]), h_j^"min", h_j^"max") $
   so the box edge is the distance at which the linear model predicts $B dot "tol" = 2 degree$ of phase movement.
 - Two consequences follow that are easy to miss.
   - The half-width is proportional to the tolerance. Halving the tolerance from $0.5 degree$ to $0.25 degree$ halves the physical size of the box, so the search becomes both stricter in what it accepts and more conservative in how far it moves per stage. A run that converged under the looser tolerance may need more stages under the tighter one.
@@ -1371,7 +1371,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 - Three features of that matrix are worth reading off, because they are what the rest of the machinery responds to.
   - The two columns point in clearly different directions, so the matrix is well conditioned, with $op("cond")(J) approx 4$. The damped branch is nowhere near being reached on this target, which is the typical situation.
   - The asymmetry is in the row magnitudes. The absolute phase responds to $a$ about five and a half times more strongly than the inter-axis offset does, while both outputs respond to $"ratio"$ with almost the same strength, about $110 degree$ per unit.
-  - That mismatch is why a single axis cannot finish the job, and it is worth following through. Both entries of the $a$ column are negative, so advancing $a$ alone does move both residuals toward zero. But the amounts disagree: zeroing the offset residual needs $Delta a = 1.020 \/ 53.4 = 0.019$~mm, and that same move would overshoot the phase residual by $0.019 dot 292.8 = 5.6 degree$. The two outputs want different amounts of the same move. Only a second axis, whose column points elsewhere, can supply the difference. This is the whole reason for solving a coupled system rather than tuning one variable at a time, and it is the quantitative form of the argument for an elliptical cross-section.
+  - That mismatch is why a single axis cannot finish the job, and it is worth following through. Both entries of the $a$ column are negative, so advancing $a$ alone does move both residuals toward zero. But the amounts disagree: zeroing the offset residual needs $Delta a = 1.020 / 53.4 = 0.019$~mm, and that same move would overshoot the phase residual by $0.019 dot 292.8 = 5.6 degree$. The two outputs want different amounts of the same move. Only a second axis, whose column points elsewhere, can supply the difference. This is the whole reason for solving a coupled system rather than tuning one variable at a time, and it is the quantitative form of the argument for an elliptical cross-section.
 - Solving $J bold(d) = -bold(r)$ gives $bold(d) = (-0.0024 "mm", -0.0106)$.
 - The sensitivity rule asks for half-widths of $(0.0134 "mm", 0.0256)$ here, but the $a$ width is floored at `BOX_MIN_DA_MM`, so the box in force is $(0.020, 0.0256)$.
   - The step therefore consumes about an eighth of the box along $a$ and about two fifths along $"ratio"$, and the clamp does nothing. The raw step is taken unchanged.
@@ -1389,7 +1389,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
 == The Designer Grid Is a Separate Constraint
 - The box is local, centered on the current point, and derived from the Jacobian. The grid is global, and comes from what the surrogate dataset covered and what the printer can physically make:
   $
-    A_"min" <= a <= A_"max", quad "ratio" >= "RATIO_FLOOR", quad "ratio" <= "RATIO_MAX", quad b = a \/ "ratio" >= B_"min"
+    A_"min" <= a <= A_"max", quad "ratio" >= "RATIO_FLOOR", quad "ratio" <= "RATIO_MAX", quad b = a / "ratio" >= B_"min"
   $
 - These are unrelated kinds of constraint and they fail for different reasons.
   - A box violation means the step was too long. It is handled by the clamp and can never actually occur, because the clamp enforces it by construction.
@@ -1443,15 +1443,25 @@ for stage in 1..MAX_STAGES:
   - The search then solved for $(a, "ratio")$ that produce $Delta phi = 90 degree$ under that one condition.
 - A reflectarray is not illuminated at normal incidence.
   - The feed sits at a finite distance, so the ray to the center of the aperture and the ray to its rim arrive at different angles.
-  - The largest incidence angle is fixed by the focal ratio, for aperture diameter $D$ and focal length $f$:
-    $ theta_"max" approx arctan(D / (2 f)) $
-  - A focal ratio of $1.0$ gives $theta_"max" approx 27 degree$, a ratio of $0.5$ gives $45 degree$, and $0.4$ gives $51 degree$.
+  - The largest incidence angle is fixed by the focal ratio, for aperture size $D$ and focal length $f$.
+  - The edge midpoint of the aperture sees $theta_"edge" = arctan(D / (2 f))$, and the corner sees the larger angle
+    $ theta_"corner" = arctan(D / (sqrt(2) f)) = arctan(sqrt(2) tan theta_"edge") $
+  - The corner is the true worst case, because the tilt grows with the distance from the aperture center and that distance is largest on the diagonal.
+  - A focal ratio of $1.0$ gives $27 degree$ at the edge and $35 degree$ at the corner, a ratio of $0.5$ gives $45 degree$ and $55 degree$, and $0.4$ gives $51 degree$ and $60 degree$.
+  - The published designs surveyed earlier fall in the same range: @Hao2020 uses $F / D = 0.78$ and reaches $42 degree$ at the corner, @Mei2020 uses $0.64$ and reaches $48 degree$, and @Cheng2022 uses $1.5$ and reaches $25 degree$.
 - So a cell that is perfect at $theta = 0$ is used, over most of the aperture, at an angle it was never designed for.
   - What that does to the design, and what can be done about it, is the subject of this section.
 
 == Effect of AoI change
 
-- $theta$ and $phi$ are two independent tilts: $theta$ tilts the incidence direction towards the $x$ axis, $phi$ towards the $y$ axis.
+- Two angles describe the illumination of a cell, and they play completely different roles.
+  - $theta$ is the polar angle of the incident wave, measured from the array normal; it is the tilt, and it is the angle that matters physically.
+  - $phi$ is the azimuth of the *plane of incidence*, measured in the array plane: $phi = 0$ puts the plane in $x z$, $phi = 90 degree$ puts it in $y z$, and $phi = 45 degree$ puts it on the aperture diagonal.
+  - The two are not independent over the aperture of a square array, because both are set by the same vector from the feed to the cell.
+  - The aperture footprint is a wedge, not a rectangle: the corner cells sit at $phi = 45 degree$ and the edge midpoints at $phi = 0$ or $90 degree$, so the largest tilt always comes with the diagonal azimuth.
+- The letter $phi$ is also used for the reflection phase delay, which is the design variable and runs over the full $0$ to $360 degree$.
+  - To keep the two apart, this section writes $phi_"az"$ for the azimuth of the incidence plane and $phi_R$ for the reflection phase.
+  - The distinction matters because the library needs $360 degree$ of $phi_R$ to be useful, while $phi_"az"$ only needs $45 degree$ of range (see below).
 - Tilt enters through two different mechanisms, and only the first of them is a property of the cell.
   - Geometrically, the wave now travels through the pillar at an angle, so the effective path length through the material changes, and it changes differently for the two polarizations.
   - Electromagnetically, the reference impedances of the two polarizations stop being equal, which changes how the measured data has to be interpreted.
@@ -1460,9 +1470,66 @@ for stage in 1..MAX_STAGES:
   - A linearly polarized feed aligned with an array axis therefore splits its power equally between the two principal axes.
   - Cross-polarized reflection therefore vanishes exactly on the diagonals, at any incidence angle, by symmetry alone.
 - Neither the feed polarization nor the cell orientation changes with incidence angle, so the intended operation does not change either.
+  - The feed is one fixed linearly polarized source, and every cell is illuminated by the same physical polarization regardless of where it sits.
   - What changes is the cell's response: at oblique incidence the two principal directions stop being decoupled, so power fed into one returns partly in the other.
-  - That coupling depends on the azimuth of the incidence plane, and no choice of $(a, "ratio")$ in a single cell can cancel it.
+  - That coupling depends on $phi_"az"$, and no choice of $(a, "ratio")$ in a single cell can cancel it.
   - The aperture-level design has to absorb it, which is a constraint the normal-incidence search never saw.
+
+== The Azimuth Problem
+
+- The cell response depends on two things: the tilt $theta$, and the angle between the plane of incidence and the pillar axes.
+  - For the array at hand the pillar major axis sits at $45 degree$ in the array plane, so that second angle is $45 degree - phi_"az"$.
+  - The whole difficulty of the oblique study is that CST cannot vary the two independently in a way that leaves the *polarization* alone.
+- CST tilts the incident wave by $theta$ and then rotates the plane of incidence by $phi_"az"$, and the Floquet port basis follows that rotation.
+  - The two port modes are the transverse-electric and transverse-magnetic directions of the plane of incidence,
+    $ hat(t) = (-sin phi_"az", cos phi_"az"), quad hat(m) = (cos phi_"az", sin phi_"az") $
+  - At $phi_"az" = 0$ that is $(hat(t), hat(m)) = (hat(y), hat(x))$; at $phi_"az" = 90 degree$ it is $(-hat(x), hat(y))$.
+  - So rotating $phi_"az"$ by $90 degree$ swaps which port carries the $y$ polarized feed.
+  - That swap is a property of the port labelling, not of the cell, and it is exactly what has to be de-embedded.
+- Both modes are always present and both must be kept.
+  - A $y$ polarized incident wave excites the two ports with amplitudes $(E_t, E_m) = (cos phi_"az", sin phi_"az" cos theta)$.
+  - The excitation being one-dimensional does not make the matrix diagonal: all four of $S_(t t)$, $S_(m m)$, $S_(t m)$, $S_(m t)$ are measurable, and the off-diagonal pair is the cross-polarization mechanism the design relies on.
+- The cell geometry helps, but only after the de-embedding is done.
+  - The cell is mirror-symmetric about its diagonals, so $phi_"az"$ and $90 degree - phi_"az"$ give identical principal coefficients, up to a sign on the off-diagonal terms.
+  - Combined with the $180 degree$ periodicity of the azimuth, that makes $[0 degree, 45 degree]$ the whole distinct range, for any feed position.
+  - An offset feed therefore does not enlarge the library; it only changes which $phi_"az"$ each cell is asked for.
+
+== De-embedding the Azimuth
+
+- The azimuth is removed by one congruence, and the same congruence also rotates into the cell's principal axes.
+  - Write the port basis as the matrix $B = [hat(t) space hat(m)]$, whose determinant is $-1$; that sign is the polarization swap.
+  - The pillar major axis $hat(u) = (1, 1) / sqrt(2)$ expressed in port coordinates is
+    $ hat(u)_"port" = B^T hat(u) = 1/sqrt(2) (cos phi_"az" - sin phi_"az", cos phi_"az" + sin phi_"az") = (cos(45 degree + phi_"az"), sin(45 degree + phi_"az")) $
+  - The direction that carries the major axis in port coordinates is therefore $45 degree + phi_"az"$, which is the direction the existing normal-incidence rotation already selects when $phi_"az" = 0$.
+  - So a single rotation at
+    $ theta_c = 45 degree + phi_"az" $
+    both de-embeds the azimuth and lands in the pillar basis. No second step is needed.
+- The two principal coefficients are then
+  $ r_u = c^2 S_(t t) + c s (S_(t m) + S_(m t)) + s^2 S_(m m) $
+  $ r_v = s^2 S_(t t) - c s (S_(t m) + S_(m t)) + c^2 S_(m m) $
+  with $c = cos theta_c$ and $s = sin theta_c$.
+- The three limiting cases confirm that the labelling is geometric rather than a matter of magnitude.
+  - $phi_"az" = 0$ gives $theta_c = 45 degree$ and reproduces the normal-incidence result $(S_(y y) + S_(x x) + S_(x y) + S_(y x)) / 2$ exactly.
+  - $phi_"az" = 45 degree$ gives $theta_c = 90 degree$, so $r_u = S_(m m)$ and $r_v = S_(t t)$: the ports already are the pillar axes and there is no mixing.
+  - $phi_"az" = 90 degree$ gives $theta_c = 135 degree$ and returns the same $r_u$ as $phi_"az" = 0$, as it must.
+  - Slot 0 is the major axis and slot 1 the minor axis for every $phi_"az"$, so no search and no magnitude comparison is involved and the labels cannot swap between cells.
+- The order of operations is fixed, and it matters.
+  + the impedance correction $R = D S D^(-1)$ comes first, because $D$ is diagonal in the port basis and a rotation would destroy that.
+  + the de-embedding phase $e^(-j 2 k_0 d cos theta)$ is scalar and commutes with everything, so it can be applied at any point.
+  + the congruence at $theta_c = 45 degree + phi_"az"$ produces $r_u$ and $r_v$ in the pillar basis.
+  + the excitation vector is rotated by the same angle, $E_u = c E_t + s E_m$ and $E_v = -s E_t + c E_m$, which is analytic and needs no extra solve.
+- The reported quantities are $arg r_u$, $arg r_v$, $Delta phi = arg r_v - arg r_u$, $|r_u / r_v|$ and the axial ratio.
+  - All of them are formed in the fixed pillar basis for the fixed physical $y$ polarized input, so they are comparable from cell to cell and from $phi_"az"$ to $phi_"az"$.
+  - The tilt enters only through the matrix entries and through the analytic excitation vector, never through a relabelling of axes.
+  - Reflection phase must still be unwrapped along frequency, since a $2 pi$ wrap would look like an axis swap in a phase difference.
+- The sweep this implies is small.
+  - $phi_"az" in {0 degree, 22.5 degree, 45 degree}$, with the endpoints mandatory: $45 degree$ is where the ports decouple exactly and where $Delta phi$ drifts fastest, while $0 degree$ has the smallest differential drift but the strongest $t$ to $m$ coupling.
+  - $theta in {0 degree, 15 degree, 30 degree, 40 degree}$ plus the corner value for the chosen focal ratio.
+  - That is twelve solves, of which nine are new.
+- None of this changes the cell library.
+  - The library is indexed by $(a, "ratio")$ and the design variable is still $phi_R$ at normal incidence; the oblique data is a correction applied at aperture level.
+  - It also does not touch the eigenbasis search: that search keeps running at $theta = 0$, where it is needed and where it is validated against the known $45 degree$ orientation.
+  - At oblique incidence the principal phases are read from the fixed congruence above, and the recovered angle is used only as a diagnostic of how much diagonal symmetry the solve retained.
 
 == Reference Impedance at Oblique Incidence
 
@@ -1485,60 +1552,6 @@ for stage in 1..MAX_STAGES:
   - An axial ratio computed naively from power-normalized numbers therefore cannot be trusted near the $1.5$~dB the design is trying to reach.
 - The order of operations matters: the metrics must be formed after the correction, never before.
   - In particular the matrix must not be diagonalized in the naive basis and then corrected.
-
-== Reference Plane and De-Embedding
-
-- The phase of a reflection coefficient is referenced to the port plane, not to the surface of the cell.
-  - Removing that known offset is what *de-embedding* means here: the phase is shifted back by the electrical distance between the two planes.
-  - Tilting changes that electrical distance, so part of the measured phase change with $theta$ is propagation and not cell behavior.
-  - The spurious phase relative to normal incidence is
-    $ Delta phi_"prop" = k_0 d (cos theta - 1) $
-    where $d$ is the distance from the reference plane to wherever the cell's response is defined.
-- The size of the effect is not negligible.
-  - At $30$~GHz, $k_0 = 0.628$~rad/mm, so $d = 5$~mm gives $-24 degree$ at $theta = 30 degree$ and $-64 degree$ at $theta = 50 degree$.
-  - Both numbers are far outside the tolerance the search works to.
-- Here $d$ cannot be known, and this is the awkward part.
-  - The pillar region is not a homogeneous block of material; it is a lattice of elliptical pillars whose effective index depends on $a$ and $"ratio"$ themselves.
-  - There is therefore no single de-embedding length that is correct for every cell, and no amount of care with the simulator will produce one.
-- The way out is to stop trying to know $d$ and to measure it instead.
-  - Solve the same cell at several angles, and regress the measured phase against $(cos theta - 1)$.
-  - The slope of that line is $k_0 d$ directly, for that cell, with no geometric assumption at all.
-  - The intercept is the normal-incidence phase, so the correction is anchored to a quantity already trusted.
-- Note that this regression is only needed for the absolute phase.
-  - Any quantity that is a difference of two phases measured at the same angle is already free of the propagation term.
-- Neither correction applies to everything, and applying both everywhere wastes work.
-  - $Delta phi$: neither is needed.
-    - The propagation term is common to both polarizations at a given angle, so it cancels in the difference, and the impedance factors are real and so cannot move a phase.
-  - $phi_"major"$: de-embedding is needed, the impedance correction is not, because the reference-plane offset does not cancel while the impedance factors drop out of a phase.
-  - Axial ratio and cross-polarization: the impedance correction is needed, de-embedding is not, because they are formed from magnitudes at a single angle.
-
-== Sweep Costs
-
-- The natural grid is $theta$ in steps of $10 degree$ from $0 degree$ to $50 degree$, crossed with $phi$ in steps of $10 degree$.
-  - The azimuth only needs to run from $0 degree$ to $90 degree$: the cell has $180 degree$ periodicity in $phi$ and mirror symmetry within the quadrant.
-  - That is about $51$ solves per cell at roughly $10$~s each, so under ten minutes per cell.
-- The cost is driven by the number of cells, not by the number of angles.
-  - If the aperture needs on the order of a thousand cells, the per-cell design cannot include an angular sweep.
-  - The sweep is therefore run once over a representative set of geometries and turned into a model, not repeated for every cell.
-- Interpolation has to be done on the complex reflection coefficient, not on the wrapped phase.
-  - Interpolating the phase of $S$ across a $360 degree$ wrap produces discontinuities that no amount of grid refinement fixes.
-  - Interpolating the real and imaginary parts, or equivalently fitting the difference from the normal-incidence value, does not have this problem.
-- Everything in this section rests on the local-periodicity approximation.
-  - Each cell is simulated as though it sat in an infinite array, so what the sweep delivers is per-cell angular robustness.
-  - It does not deliver a radiation pattern, and the pattern still has to be assembled from the full aperture.
-- One caveat about the simulation setup itself: the frozen-mesh check was validated at normal incidence only.
-  - Whether the mesh floor stays below tolerance when the ports are tilted is not established yet.
-  - #TODO repeat the mesh-floor gate at the largest incidence angle.
-
-== Acceptance Targets
-
-- Targets should be fixed before the sweep is run, so that the answer is not chosen after seeing it.
-  - $Delta phi$ within $90 degree plus.minus 10 degree$, which corresponds to an axial ratio of about $1.5$~dB.
-  - A phase drift with standard deviation below $20 degree$ to $30 degree$, which corresponds to a gain loss of $0.5$~dB to $2$~dB across the aperture @Nayeri2018.
-- With those targets, the result is one of two outcomes, and both are useful.
-  - If the drift stays inside them, a design made at normal incidence is good enough, and this is a paragraph rather than a chapter.
-  - If it does not, the surrogate has to gain $theta$ and $phi$ as inputs and the design has to become angle-aware, which is a chapter rather than a paragraph.
-- Either way the honest statement is that the normal-incidence design is a necessary step and not a sufficient one.
 
 #pagebreak()
 
