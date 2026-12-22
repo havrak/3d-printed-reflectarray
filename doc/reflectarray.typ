@@ -15,10 +15,9 @@
 = Reflectarray with LP $->$ CP Polarization Conversion
 This document focuses on a potential topics of reflectarrays with unit cells that exhibit form-birefringerence -- that is they exhibit anisotropic properties. It builds on the general reflectarray and material observations recorded in `reserach.typ` file.
 
-#pagebreak()
-= The Idea: Form-Birefringent Unit Cells
+== Form-Birefringent Unit Cells
 
-== Physical Mechanism
+=== Physical Mechanism
 - Form birefringence creates an anisotropic medium using subwavelength features, so the incident wave does not resolve the individual physical boundaries and instead sees a homogenized anisotropic medium.
   - This can be achieved either with asymmetric voids/pillars, or by combining two or more isotropic materials into a subwavelength grating whose composite response is anisotropic @Isakov2018.
   - Effective refractive index differs for electric fields polarized parallel ($n_parallel$) versus perpendicular ($n_perp$) to the structural axis.
@@ -28,7 +27,7 @@ This document focuses on a potential topics of reflectarrays with unit cells tha
   - Setting $Delta phi = pi / 2$ (quarter-wave retardation) while keeping the two transmitted amplitudes roughly equal (This won't be possible to achieve.) converts the linear input into a circularly polarized output.
   - This was actually used by @Hao2020 where the unit cell had this anisotropy, however phase shifts was mainly a function of height
 
-== Reflectarray Application
+=== Reflectarray Application
 - Reflectarray can be designed with unit cell that exhibits such anisotropy to have additional function aside from beam focusing
   - *Polarization transformation* (CP generation or LP-to-CP conversion).
   - *Polarization purification:* since most real feeders exhibit some cross-polar reception, the array can be designed so that only the desired polarization is focused, thereby improving cross-polar discrimination (XPD) of the overall system.
@@ -100,7 +99,7 @@ Dimension of $lambda_0/2$ seems to be the standard in other literature.
   )
 ]
 
-Especially if the thesis will be focused on creating reflectarray with additional capabilities like polarization transformation it's not worth to consider other cell designs then with $lambda_0/2$ base dimension.
+For the present reflectarray design the period is fixed at $P_"ratio" = 0.4$, i.e. $P = 4$~mm at 30~GHz, not $lambda_0/2 = 5$~mm. The 5~mm cell is too large; the smaller period improves sampling at the cost of phase range.
 
 In terms the heigh, higher cell will mean A) larger losses in the dielectric and B) being more susceptible to incidence angle changes.
 
@@ -110,7 +109,7 @@ As the thesis will be mainly research focused a aperture size could be on the lo
 
 As for unit cell size, bandwidth here isn't the primary consideration.
 Usable range of frequencies will be already limited plenty by the range in which polarization conversion will work as intended.
-Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
+Thus a cell smaller than the chosen $0.4 lambda_0$ would not make much sense either: it would sacrifice phase range for sampling the aperture more finely than needed.
 
 
 
@@ -168,6 +167,20 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - It's also easiest to get filament with high permittivity for any plausible 3D printer type.
   - The $epsilon_r = 10$ grade provides headroom to test whether the required phase shifts are even realizable before committing to a lower-permittivity material.
 
+== Considered and Rejected: Subtractive Machining
+- A homogeneous, machined dielectric was evaluated as an alternative to printing before the filament route was fixed.
+  - The argument in its favour is process quality: a milled part reproduces the optimised geometry to a stated tolerance, whereas FDM resolution, wall thickening and void shrinkage all perturb the cell away from the simulated model.
+  - For this design specifically, milling would be the more suitable manufacturing process -- the cell is a single material with a purely geometric tuning variable, so there is no material contrast that only additive manufacturing can produce, and the dimensional accuracy directly buys reflection-phase accuracy.
+  - It would also remove the $epsilon_r$ uncertainty: a catalogue material carries a stated permittivity with a tolerance of a few percent, instead of a bulk value that has to be measured after printing at a given infill.
+- Commercial machinable low-loss dielectrics cover the required permittivity range.
+  - @LairdEccostockHiK500 is supplied in grades from $epsilon_r = 3$ to 15 with $plus.minus 3$~% accuracy and $"tan" delta < 0.002$, in sheets up to $305 times 305$~mm.
+  - @RogersTMM offers TMM~4 at $epsilon_r = 4.50 plus.minus 0.045$ with $"tan" delta = 0.002$, in panels up to $18 times 24$~inch.
+- The route was rejected on cost, which is prohibitive by a wide margin.
+  - Both are quote-only B2B materials with no local distributor, and comparable microwave laminates are listed at several hundred to over a thousand USD per sheet.
+  - Machining is inherently subtractive: the starting block must contain the full array volume, of which only the pillar fill fraction is retained, so the price is paid for material that becomes swarf.
+  - The same budget spent on filament covers the whole aperture several times over, and the process is available in-house.
+- The rejected alternative is therefore a cost decision, not a technical one.
+
 == Photopolymer and Ceramic-Loaded Resins (SLA)
 - In SLA and other liquid-resin processes, dense ceramic fillers undergo gravity-driven sedimentation before UV curing.
   - This induces an unintended anisotropic permittivity gradient along the vertical build axis.
@@ -181,17 +194,128 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
   - Loss factor of these resins is usually rather high -- base resin is already fairly lossy, and barium titanate suffers from additional dipole relaxation losses on higher frequencies.
 
 #pagebreak()
-= Measurement of the Unit Cell #TODO
-- I need to measure phase delay in two principal axis at 90 degree incident angle illuminated by a lineary polarized source.
-  - Waveguide out of question -- incidence angle changes with frequency.
-  - Dielectric waveguide esque structure could maybe be used.
-  - Free space to complicated.
-  - Parallel plate?
+
+= Measurement of the Unit Cell
+
+The target is the normal-incidence reflection matrix of one cell geometry, not the whole array. The two complex principal-axis reflection coefficients are
+
+$ r_u = |r_u| e^(j phi_u), quad r_v = |r_v| e^(j phi_v) , $
+
+and the quantities needed for the LP-to-CP design are $phi_u$, $phi_v$, the differential phase
+
+$ Delta phi = angle(r_v r_u^*) , $
+
+and the amplitude ratio $|r_u| \/ |r_v|$ that determines the axial ratio. The unit cell is anisotropic with its principal axes at $plus.minus 45°$ to the array axes, so these two coefficients must be measured one eigenpolarization at a time.
+
+== Why a Parallel-Plate Waveguide
+
+- Measuring the complete aperture in an anechoic chamber is the natural way to verify the final array, but it does not isolate a single cell. The phase-gradient array has non-identical neighbours and mutual coupling, so the measured pattern is an aperture-level quantity, not a unit-cell reflection coefficient.
+- A quasi-optical unit-cell measurement requires a sufficiently large illuminated area. At 30~GHz a 4~mm cell is small; a clean beam spot covers many cells, and the sample edges still produce diffraction and spillover. This defeats the purpose of testing only one cell geometry.
+- A rectangular waveguide simulator is not a normal-incidence plane-wave fixture. Its TE10 mode is nonuniform across the guide and its incidence angle changes with frequency, so it cannot provide a nondispersive normal-incidence eigenpolarization measurement over the design band.
+- A dielectric waveguide would bring its own hybrid modes and dispersion. It would also need a separate printing/rotation for the two axes, which complicates the comparison with the Floquet unit-cell simulation.
+- A parallel-plate waveguide (PPWG) is a two-conductor transmission line. Its TEM mode has the electric field normal to the plates and the magnetic field parallel to them, and it propagates along the guide with no frequency-dependent incidence angle @Collin1990. With the plates on the diagonal mirror planes of the periodic cell, the half-cells at the walls are completed by the mirror image. This gives a compact, single-mode, normal-incidence fixture for one eigenpolarization at a time.
+
+*Conclusion:* the measurement must be a PPWG diagonal mirror-supercell measurement, with one coupon for the major-axis eigenpolarization and one for the minor-axis eigenpolarization.
+
+== Physics of the Parallel-Plate Waveguide
+
+=== TEM mode and single-mode condition
+
+- The guide is a two-conductor transmission line and has one TEM mode. The field is uniform across the plate separation $d$; the plate spacing sets the characteristic impedance and the voltage-current relation, not a cutoff for the TEM mode. The field is not a standing wave across the gap.
+- The higher-order TE/TM modes have transverse wavenumbers $n pi \/ d$ and cutoff frequencies
+  $ f_(c,n) approx n c \/ (2 d). $
+  For $d < lambda_0 \/ 2$ only the TEM mode propagates. The sub-$lambda_0/2$ plate separation is therefore desirable, not a barrier to the 30~GHz wave: it is the condition that makes the guide single-mode. The wave travels along the guide, not across the gap.
+- An air-filled homogeneous PPWG supports a true TEM mode. A dielectric-loaded, inhomogeneous guide supports only a quasi-TEM mode @Collin1990. In the present fixture the empty guide carries the TEM incident wave; the dielectric cell at the termination is a load that excites evanescent higher-order modes locally.
+
+=== Diagonal mirror supercell
+
+- The unit cell is mirror-symmetric about its diagonals, and the elliptical pillar's major axis is one of those diagonals. On a diagonal excitation the cross-polarized reflection vanishes by symmetry. A PPWG with the TEM electric field along a diagonal therefore measures that eigenpolarization without a second propagating mode.
+- The PEC plates are placed on the diagonal mirror planes through the cell centres. They mirror-complete the half-pillars at the walls into the same cell. This is not a mirror twin because the cell itself is symmetric about that plane; a cell without that symmetry would produce a different periodic structure.
+- The plate spacing is the distance between adjacent diagonal mirror planes,
+  $ d = P \/ sqrt(2), $
+  not the cell period $P$. The period along the wall is $P sqrt(2)$. The sample is a strip of height $d$ and width $N P sqrt(2)$, with half-cells at the walls. Its area per wall period is $d dot P sqrt(2) = P^2$.
+
+#align(center)[
+  #table(
+    columns: (1.25fr, 1fr),
+    align: center,
+    [*Quantity*], [*Value*],
+    [Cell period $P$], [4~mm ($0.4 lambda_0$)],
+    [Diagonal mirror-plane spacing $d = P \/ sqrt(2)$], [2.83~mm],
+    [Wall period $P sqrt(2)$], [5.66~mm],
+    [Orthogonal-mode cutoff $c \/ (2 d)$], [53.0~GHz],
+    [Sample area per wall period], [$P^2 = 16$ mm²],
+  )
+]
+
+At 30~GHz the orthogonal polarization is below cutoff; the guide is single-mode for the TEM eigenpolarization. The plate spacing is set by the diagonal mirror-plane spacing $d$, not by the cell period $P$.
+
+=== Two eigenpolarizations
+
+- Major-axis coupon: $bold(E) parallel u$, with the plates on the diagonal mirror planes normal to $u$. It gives $r_u$.
+- Minor-axis coupon: $bold(E) parallel v$, with the plates on the other diagonal mirror planes, normal to $v$. It gives $r_v$.
+- The two coupons have the same external guide cross-section and height $d$, but the half-pillar cut at the walls is different. They are two separate diagonal slices, not one sample rotated in the same guide.
+
+#figure(
+  image("img/ppwg_cutout_major.svg", width: 92%),
+  caption: [
+    Major-axis coupon (top view). The square array has $P = 4$~mm; the elliptical pillar major axis is $u$. The PPWG plates (thick black lines) lie on the diagonal mirror planes normal to $u$, separated by $d = P\/sqrt(2)$. The shaded strip is the coupon; the half-pillars at the plates are completed by the mirror image, while the dashed orange ends are open sides, not mirrors. The wave propagates out of the page. $N = 2$ periods are shown.
+  ],
+)
+
+#figure(
+  image("img/ppwg_cutout_minor.svg", width: 92%),
+  caption: [
+    Minor-axis coupon (top view). The same array, but the plates are on the other diagonal mirror planes, normal to $v$. This diagonal slice gives $r_v$. The guide height $d$ and wall period $P sqrt(2)$ are unchanged; only the half-pillar cut and the TEM $E$ direction change. The open ends are again not mirror walls.
+  ],
+)
+
+
+== Problems and Error Sources
+
+- *Two models for one cell.*
+  - To measure both polarization two different DUTs must be printed and measured.
+  - With different manufacturing errors, changing not just geometry but also resulting in different air gaps in the two simulations, their predicted phases can differ appreciably.
+- *Phase is the sensitive quantity.*
+  - The cell is resonant and the design variable is the reflection phase, not the magnitude.
+  - A small geometry error or air gap can produce a much larger phase error than amplitude error.
+  - The phase coverage and the $90°$ inter-axis offset are tight requirements, so even a phase discrepancy that looks small in magnitude can be significant here.
+- *Air gap.*
+  - The DUT-to-plate gap is the second unresolved error.
+  - It is not removed by TRL or by half-fixture de-embedding - it must be measured, controlled mechanically, or included in the full-wave model.
+  - The two PPWG papers checked here do not report an explicit correction for this gap.
+
+Both models must therefore be cross-validated against the exact coupon geometry, including the manufacturing error and the measured air gap, before either is used as the phase reference for the measurement.
+
+
+=== Air Gap
+
+- TRL calibration removes the feed transition and sets the reference plane @Sainadh2024.
+  - Fusco goes further and de-embed the test fixture by simulating its two halves and combining their transmission matrices with the measured DUT response @Fusco2008.
+  - Both remove feed/fixture contributions, neither paper reports an explicit correction for a DUT-to-plate air gap.
+- The intended plate boundary is a PEC symmetry plane.
+  - A thin air gap between the dielectric cut face and the plate is a series capacitance in the normal-field path.
+  - The electric field concentrates in the low-permittivity gap, changing the effective capacitance and phase and breaking the ideal mirror boundary.
+  - At 30~GHz even a small gap can matter because the plate spacing is only 2.83~mm. This becomes a smaller problem at 15~GHz where array will be design, but still significant enough to cause couple of degrees of error.
+- Because the gap sits at the DUT boundary, an empty-guide TRL calibration does not see it, and the half-fixture de-embedding of @Fusco2008 does not remove it either.
+  - It must be controlled mechanically or included explicitly in the full-wave model.
+  - Possible mitigations are pressure/clamping, conductive coating or gasketing at the cut faces, and measuring the gap and adding it to the CST model.
+
+#TODO The DUT-to-plate air-gap de-embedding still needs to be checked. The PPWG references above do not explicitly treat this gap.
+
+== Proposed Measurement Setup
+
+- *Coupons.* Fabricate two uniform coupons of the selected cell geometry (one phase shift): major-axis and minor-axis. All cells in a coupon are identical; a diagonal strip cut from the final nonuniform array is not valid because it mixes different phase shifts. Use $N = 2$--3 periods along the wall (the figures show $N = 2$); the sample width is $N P sqrt(2)$ and the area is $N P^2$. The half-pillars at the walls are part of the coupon and must be printed with the correct cut.
+- *Guide.* The PEC plates lie on the diagonal mirror planes, separated by $d = 2.83$~mm. The sample ground plane makes electrical contact with both plates. The guide cross-section is $d times N P sqrt(2)$; for $N = 3$ the width is about 17~mm. The orthogonal mode is below cutoff at 30~GHz.
+- *Calibration.* Perform TRL calibration of the empty PPWG and set the reference plane at the sample ground plane. Use the same reference plane and the same dielectric stack thickness for both coupons. The half-cells at the walls are part of the intended supercell and are not de-embedded.
+- *Measurement.* Record $S_11$ versus frequency for the major-axis coupon and the minor-axis coupon. Extract the complex eigenreflections $r_u$ and $r_v$, then compute $phi_u$, $phi_v$, $Delta phi$, the amplitude ratio, and the axial ratio. The reflection phase must be unwrapped along frequency.
+- *Simulation check.* Simulate the exact diagonal supercell with PEC walls in CST and compare its eigenreflection with the Floquet unit-cell result. If the two disagree, check the wall spacing, the parity of the cell on the wall, the open-side treatment, and the air gap before fabricating.
+- *Remaining caveats.* The PEC walls mirror any fabrication asymmetry, so the fixture measures the symmetrized structure. The open sides along the wall are not mirrors; they cut cells and require $N > 1$ and/or absorbing edge treatment, as in PPWG FSS measurements @Sainadh2024. Finally, the uniform coupon measures the cell with identical neighbours, matching the Floquet simulation; the final phase-gradient array has different neighbours, and mutual coupling may shift the response. That is an array-level effect, not a coupon error.
 
 #pagebreak()
-= Simulation of Unit cell
+= Simulation of the Unit cell
 - An all-dielectric unit cell with:
-  - A square footprint of $lambda_0 / 2 times lambda_0 / 2$ where $P = c_0 / (2 f_0)$.
+  - A square footprint of $0.4 lambda_0 times 0.4 lambda_0$; $P = 4$~mm at $f_0 = 30$~GHz.
   - An elliptical pillar whose major axis is aligned with the *diagonal* of the square, i.e. rotated $45 degree$ relative to the array axes.
   - A base substrate layer below the pillar.
   - $epsilon_r in [7, 10]$; the headroom value used in the study is $epsilon_r = 9$.
@@ -205,7 +329,7 @@ Thus unit cell smaller than $lambda_0/2$ doesn't really make that much sense.
     align: center,
     [*Name*], [*Value*], [*Description*],
     [`f0`], [30], [Design frequency (GHz)],
-    [`P`], [5.0], [Unit cell period, $lambda_0 / 2$ at 30 GHz],
+    [`P`], [4.0], [Unit cell period, $0.4 lambda_0$ at 30 GHz],
     [`epsilon_r`], [9], [Material permittivity],
     [`a`], [1.5], [Ellipse semi-major axis (mm)],
     [`ratio`], [2], [Aspect ratio $a / b$, always $> 1$],
@@ -1031,7 +1155,7 @@ At $M=5$ there error on sigma is 35% for $M=10$ is just 24%. Still it cannot be 
     and the sensitivity at an assumed bias $Delta$ is $ "sens" = "grad" dot Delta $.
     - Both partials are physically of the same sign, so in the worst case the two contributions add rather than cancel.
     - If defined as
-      $ "sens" =  abs(partial phi / partial a + partial phi / partial b) dot Delta, $
+      $ "sens" = abs(partial phi / partial a + partial phi / partial b) dot Delta, $
     it would let one axis grow while the other shrinks and still pass; the implemented form guarantees that every corner of the bias box stays inside the limit.
 
 - *Final stored value.*
@@ -1143,13 +1267,13 @@ The figure is the object the covering algorithm operates on: the selection probl
   - The candidate pool is exactly the set that passed every filter in the coverage stage, so the table can only ever offer geometries the coverage analysis already considered usable.
 - *The ranking is lexicographic, with the uncertainty quantised.*
   - Order of preference:
-     1. Lowest ensemble uncertainty on $Delta phi$.
-     2. Largest tolerated bias.
+    1. Lowest ensemble uncertainty on $Delta phi$.
+    2. Largest tolerated bias.
   - Ensemble uncertainty is a continuous quantity, so two candidates essentially never tie on it, and a raw lexicographic comparison would let the first criterion decide every single case.
     - Rounding it into bins of `SIGMA_BIN_DEG` states a tolerance explicitly: anything inside one bin is treated as equally well characterized, and the printer tolerance breaks the tie.
     - This is the right priority.
-       - Ensemble spread is a statement about how well a cell has been characterized.
-       - Tolerated bias is a statement about whether it survives being built, and the second is what breaks a manufactured array.
+      - Ensemble spread is a statement about how well a cell has been characterized.
+      - Tolerated bias is a statement about whether it survives being built, and the second is what breaks a manufactured array.
   - The bin boundary is a hard edge —- a cell at the top of one bin and a cell at the bottom of the next are treated as strictly ordered even though their uncertainties differ negligibly.
     The bin width is chosen so that the discontinuity is smaller than the model error it quantises.
 - Reflection magnitude is just recorded
@@ -1271,7 +1395,8 @@ Where the fraction collapses the geometry is being rejected; where the populatio
   - Halving the limit when a prediction fails handles the curvature, by locating the radius empirically instead of assuming it.
   - Three separate mechanisms would mean three sets of constants to calibrate. One box with one budget and one shrink factor means two.
 
-== Keeping the Step Inside the Box
+== Keeping the Step Inside the Trust Region #TODO
+- #TODO Second order methods and such - take what we've leadern from RL
 - The step is then scaled so that it fits inside a box centered on the current point:
   $ bold(d) arrow.l (bold(d)) / (max_j (|d_j| / h_j)) quad "when" max_j (|d_j| / h_j) > 1 $
 - The scaling divides the *whole* step by a single number, so its direction is untouched. Only its length changes.
@@ -1302,7 +1427,7 @@ Where the fraction collapses the geometry is being rejected; where the populatio
   - The budget is a single global constant rather than something evaluated per geometry, because only a single RMS figure is available for each output and not a dense error surface. Per-geometry sizing would need a spatial error model the ensemble does not currently provide.
 - With $B = 8$ and a calibrated spread of about $1 degree$, the box edge corresponds to roughly two standard deviations of predicted movement. That is a defensible reading of the budget: trust the linearization out to where it predicts about twice the model's own uncertainty, and no further.
 
-=== Box Contracts on Failure
+=== Contracting the Trust Region
 - The linear model $bold(r)(bold(x) + bold(d)) approx bold(r) + J bold(d)$ is a local statement: it is accurate only within some radius, and that radius is unknown in advance.
   - The step is derived by pretending the model holds exactly out to $bold(d)$, which is an assumption, not a fact.
   - The clamp already prevents the step from leaving the box, so the assumption under test is a bounded one: *the linear model is good enough somewhere inside this box*.
@@ -1436,7 +1561,7 @@ for stage in 1..MAX_STAGES:
   - The box is sized from the model's sensitivity and halved only on evidence of failure, which is the substitute for the curvature information a black-box solve cannot supply.
 
 #pagebreak()
-= Angle of Incidence
+= Angle of Incidence #WARN
 
 - Everything up to this point was done at normal incidence.
   - The unit cell was characterized with a single pair of Floquet ports at $theta = 0$.
@@ -1499,7 +1624,9 @@ for stage in 1..MAX_STAGES:
 - The azimuth is removed by one congruence, and the same congruence also rotates into the cell's principal axes.
   - Write the port basis as the matrix $B = [hat(t) space hat(m)]$, whose determinant is $-1$; that sign is the polarization swap.
   - The pillar major axis $hat(u) = (1, 1) / sqrt(2)$ expressed in port coordinates is
-    $ hat(u)_"port" = B^T hat(u) = 1/sqrt(2) (cos phi_"az" - sin phi_"az", cos phi_"az" + sin phi_"az") = (cos(45 degree + phi_"az"), sin(45 degree + phi_"az")) $
+    $
+      hat(u)_"port" = B^T hat(u) = 1/sqrt(2) (cos phi_"az" - sin phi_"az", cos phi_"az" + sin phi_"az") = (cos(45 degree + phi_"az"), sin(45 degree + phi_"az"))
+    $
   - The direction that carries the major axis in port coordinates is therefore $45 degree + phi_"az"$, which is the direction the existing normal-incidence rotation already selects when $phi_"az" = 0$.
   - So a single rotation at
     $ theta_c = 45 degree + phi_"az" $
@@ -1577,4 +1704,3 @@ for stage in 1..MAX_STAGES:
 
 #v(2em)
 #bibliography("bibliography.bib", style: "ieee")
-

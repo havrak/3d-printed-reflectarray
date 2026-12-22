@@ -706,7 +706,7 @@ Dimension of $lambda_0/2$ seems to be the standard in other literature.
   )
 ]
 
-Especially if the thesis will be focused on creating reflectarray with additional capabilities like polarization transformation it's not worth to consider other cell designs then with $lambda_0/2$ base dimension.
+For the present reflectarray design the period is fixed at $P_"ratio" = 0.4$, i.e. $P = 4$~mm at 30~GHz, not $lambda_0/2 = 5$~mm. The 5~mm cell is too large; the smaller period improves sampling at the cost of phase range.
 
 In terms the heigh, higher cell will mean A) larger losses in the dielectric and B) being more succeptible to incidence angle changes.
 
@@ -901,11 +901,12 @@ This would beam that design frequency would have to be significantly lower $->$ 
   - Utilizing design based on @Massaccesi2023 would lead to more mechanically robust system then other solutions.
   - I don't think such design has ever been realized.
 - *Challenges:*
-  - Information on anisotropy of the material would be required complicating some measuring techniques -- would basically necessitate a measuring while having the material squeezed between two waveguides.
+  - Measuring the anisotropic reflection requires care: a linearly polarized wave along an array axis excites both principal axes, and a rectangular waveguide simulator has a frequency-dependent incidence angle.
+  - The measurement can be reduced to one eigenpolarization at a time with a parallel-plate waveguide diagonal mirror supercell; see below.
   - Properties of polarization would be entangled - some computer optimization would be required to achieve the correct properties.
 
 
-===== Achieving Neccessary Phase Change
+===== Achieving Necessary Phase Change
 The unit cells design needs to enable $Delta phi_x = 360 degree$ while maintaining $Delta phi_y - Delta phi_x approx 90 degree$ across the whole phase range.
 This effectively means that the cell needs to be able to generate a range of $90 degree$ to $450 degree$ in one direction.
 Achieving such phase delays is quite problematic.
