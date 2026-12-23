@@ -88,7 +88,7 @@ def to_field_basis(s_tt: complex, s_mm: complex, s_tm: complex, s_mt: complex,
 
 # --------------------------------------------------------------------------- #
 # 2. The propagation phase
-# --------------------------------------------------------------------------- #
+# --------------------------------------------------------------------------- # LGTM
 
 def deembed_phase(theta_deg: float, d_mm: float, f_ghz: float | None = None,
                   mode: str = "relative") -> complex:
@@ -148,6 +148,7 @@ def rotate_to_diagonal(s_tm: np.ndarray, phi_deg: float) -> tuple[complex, compl
     """
     alpha = np.deg2rad(45.0 + phi_deg)
     c, s = np.cos(alpha), np.sin(alpha)
+
 
     r_u = c * c * s_tm[0, 0] + c * s * (s_tm[0, 1] + s_tm[1, 0]) + s * s * s_tm[1, 1]
     r_v = s * s * s_tm[0, 0] - c * s * (s_tm[0, 1] + s_tm[1, 0]) + c * c * s_tm[1, 1]
@@ -290,7 +291,7 @@ def analyse(s_tt: complex, s_mm: complex, s_tm: complex, s_mt: complex,
         r_v=r_v,
         residual_linear=float(residual),
         residual_relative=float(relative),
-        recovered_angle_deg=recover_angle(s_tm),
+        recovered_angle_deg=recover_angle(s_tm), #INFO slightly different approach than how this is handled in rotation.py
     )
 
 

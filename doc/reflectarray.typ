@@ -208,67 +208,133 @@ $ Delta phi = angle(r_v r_u^*) , $
 and the amplitude ratio $|r_u| \/ |r_v|$ that determines the axial ratio. The unit cell is anisotropic with its principal axes at $plus.minus 45°$ to the array axes, so these two coefficients must be measured one eigenpolarization at a time.
 
 == Why a Parallel-Plate Waveguide
-
-- Measuring the complete aperture in an anechoic chamber is the natural way to verify the final array, but it does not isolate a single cell. The phase-gradient array has non-identical neighbours and mutual coupling, so the measured pattern is an aperture-level quantity, not a unit-cell reflection coefficient.
-- A quasi-optical unit-cell measurement requires a sufficiently large illuminated area. At 30~GHz a 4~mm cell is small; a clean beam spot covers many cells, and the sample edges still produce diffraction and spillover. This defeats the purpose of testing only one cell geometry.
-- A rectangular waveguide simulator is not a normal-incidence plane-wave fixture. Its TE10 mode is nonuniform across the guide and its incidence angle changes with frequency, so it cannot provide a nondispersive normal-incidence eigenpolarization measurement over the design band.
-- A dielectric waveguide would bring its own hybrid modes and dispersion. It would also need a separate printing/rotation for the two axes, which complicates the comparison with the Floquet unit-cell simulation.
-- A parallel-plate waveguide (PPWG) is a two-conductor transmission line. Its TEM mode has the electric field normal to the plates and the magnetic field parallel to them, and it propagates along the guide with no frequency-dependent incidence angle @Collin1990. With the plates on the diagonal mirror planes of the periodic cell, the half-cells at the walls are completed by the mirror image. This gives a compact, single-mode, normal-incidence fixture for one eigenpolarization at a time.
-
-*Conclusion:* the measurement must be a PPWG diagonal mirror-supercell measurement, with one coupon for the major-axis eigenpolarization and one for the minor-axis eigenpolarization.
+- In order to be able to correct the deficiencies of the 3D printing process it would be nice to be able to measure phase response of individual unit cell.
+  - When measuring filal array effects of individual error cannot be really isolated and characterized.
+- A quasi-optical unit-cell measurement requires a sufficiently large illuminated area.
+  - At 15~GHz a 8~mm cell is small; a clean beam spot covers many cells, and the sample edges still produce diffraction and spillover.
+  - This defeats the purpose of testing only one cell geometry.
+  - And there is still a problem how to measure polarization conversion of the cell -- there is no simple feeder which could illuminated the antenna and measure the response.
+- A rectangular waveguide simulator is not a normal-incidence plane-wave fixture.
+  - Its $"TE"_(10)$ mode is nonuniform across the guide and its incidence angle changes with frequency.
+  - It cannot provide a nondispersive normal-incidence eigenpolarization measurement over the design band.
+  - Besides it's not really possible to fit unit cell geometry within standardized waveguide sizes. Without complex deembedding for some fixture.
+- A dielectric waveguide would bring its own hybrid modes and dispersion.
+  - It would also need a separate printing/rotation for the two axes, which complicates the comparison with the Floquet unit-cell simulation.
+  - However, it would be possible to sense conversion into one of the eigenpolarizations of the unit cell. #TODO consider, though deembedding would be nightmare
+- A parallel-plate waveguide (PPWG) is a two-conductor transmission line.
+  - Its TEM mode has the electric field normal to the plates and the magnetic field parallel to them, and it propagates along the guide with no frequency-dependent incidence angle @Collin1990.
+  - With the plates on the diagonal mirror planes of the periodic cell, the half-cells at the walls are completed by the mirror image.
+  - This gives a compact, single-mode, normal-incidence fixture for one eigenpolarization at a time.
+-  *Conclusion:* the measurement must be a PPWG diagonal mirror-supercell measurement, with one DUT for the major-axis eigenpolarization and one for the minor-axis eigenpolarization.
 
 == Physics of the Parallel-Plate Waveguide
 
 === TEM mode and single-mode condition
 
-- The guide is a two-conductor transmission line and has one TEM mode. The field is uniform across the plate separation $d$; the plate spacing sets the characteristic impedance and the voltage-current relation, not a cutoff for the TEM mode. The field is not a standing wave across the gap.
+- The guide is a two-conductor transmission line and has one TEM mode.
+  - The field is uniform across the plate separation $d$.
+  - Plate spacing sets the characteristic impedance and the voltage-current relation, so an impedance mismatch must be handled.
+    - For an air-filled parallel-plate line of separation $d$ and width $w$, neglecting fringing (parallel-plate specialization of the general TEM-line result in @Collin1990),
+      $ Z_0 = eta_0 d / w . $
+    - In the diagonal mirror supercell $d = P \/ sqrt(2)$ and $w = N P sqrt(2)$, so $d \/ w = 1 \/ (2 N)$ and
+      $ Z_0 approx eta_0 \/ (2 N). $
+    - At $P = 8$~mm: $N = 2$ gives $w = 22.63$~mm and $Z_0 approx 94.2 Omega$; $N = 3$ gives $w = 33.94$~mm and $Z_0 approx 62.8 Omega$; $N = 4$ gives $w = 45.25$~mm and $Z_0 approx 47.1 Omega$.
+    - A $50 Omega$ guide would require $N = eta_0 \/ (2 times 50 Omega) approx 3.77$ periods, which is not an integer. $N = 4$ gives a close match to $50 Omega$; alternatively $N = 2$--3 may be used with a matching transition/taper from the $50 Omega$ VNA port.
+    - The simple formula neglects fringing; at the small aspect ratios $w\/d = 4$--8 the exact $Z_0$ should come from a full-wave model or from calibration. The transition must transform $50 Omega$ to the PPWG impedance; calibration removes the transition, but not the loss of dynamic range from a large mismatch.
+  - The field is not a standing wave across the gap.
 - The higher-order TE/TM modes have transverse wavenumbers $n pi \/ d$ and cutoff frequencies
   $ f_(c,n) approx n c \/ (2 d). $
-  For $d < lambda_0 \/ 2$ only the TEM mode propagates. The sub-$lambda_0/2$ plate separation is therefore desirable, not a barrier to the 30~GHz wave: it is the condition that makes the guide single-mode. The wave travels along the guide, not across the gap.
-- An air-filled homogeneous PPWG supports a true TEM mode. A dielectric-loaded, inhomogeneous guide supports only a quasi-TEM mode @Collin1990. In the present fixture the empty guide carries the TEM incident wave; the dielectric cell at the termination is a load that excites evanescent higher-order modes locally.
+  For $d < lambda_0 \/ 2$ only the TEM mode propagates.
+  - The sub-$lambda_0/2$ plate separation is therefore desirable.
+- An air-filled homogeneous PPWG supports a true TEM mode.
+- A dielectric-loaded, inhomogeneous guide supports only a quasi-TEM mode @Collin1990.
+  - In the present fixture the empty guide carries the TEM incident wave; the dielectric cell at the termination is a load that excites evanescent higher-order modes locally.
 
 === Diagonal mirror supercell
 
-- The unit cell is mirror-symmetric about its diagonals, and the elliptical pillar's major axis is one of those diagonals. On a diagonal excitation the cross-polarized reflection vanishes by symmetry. A PPWG with the TEM electric field along a diagonal therefore measures that eigenpolarization without a second propagating mode.
-- The PEC plates are placed on the diagonal mirror planes through the cell centres. They mirror-complete the half-pillars at the walls into the same cell. This is not a mirror twin because the cell itself is symmetric about that plane; a cell without that symmetry would produce a different periodic structure.
+- PPWG illuminates the object with linear polarization and measures linear polarization of the same orientation.
+  - The unit cell is mirror-symmetric about its diagonals -- incident linearly polarized wave is split into two, rotated $45 degree$ and $135 degree$.
+  - It's impossible to measure either of the polarizations created by the unit cell using PPWG.
+- Excitation must therefore take place along the principal axis of the feature.
+  - On a diagonal excitation the cross-polarized reflection vanishes by symmetry.
+  - A PPWG with the TEM electric field along a diagonal therefore measures that eigenpolarization without a second propagating mode.
+  - Single DUT captures just behavior off one axis.
+- The PEC plates are placed on the diagonal mirror planes through the cell centres.
+  - They mirror-complete the half-pillars at the walls into the same cell.
+  - This is only possible since cell itself is symmetric about that plane -- there is no other way to design a DUT.
 - The plate spacing is the distance between adjacent diagonal mirror planes,
-  $ d = P \/ sqrt(2), $
-  not the cell period $P$. The period along the wall is $P sqrt(2)$. The sample is a strip of height $d$ and width $N P sqrt(2)$, with half-cells at the walls. Its area per wall period is $d dot P sqrt(2) = P^2$.
+  $ d = P \/ sqrt(2). $
+    - If $d = P sqrt(2)$ then higher order modes would be excited in the PPWG -- therefore only $d = P \/ sqrt(2)$ is the only viable distance of the plates.
+- The period along the wall is $P sqrt(2)$.
+  - The sample is a strip of height $d$ and width $N P sqrt(2)$, with half-cells at the walls.
+  - Its area per wall period is $d dot P sqrt(2) = P^2$.
 
 #align(center)[
   #table(
     columns: (1.25fr, 1fr),
     align: center,
     [*Quantity*], [*Value*],
-    [Cell period $P$], [4~mm ($0.4 lambda_0$)],
-    [Diagonal mirror-plane spacing $d = P \/ sqrt(2)$], [2.83~mm],
-    [Wall period $P sqrt(2)$], [5.66~mm],
-    [Orthogonal-mode cutoff $c \/ (2 d)$], [53.0~GHz],
-    [Sample area per wall period], [$P^2 = 16$ mm²],
+    [Cell period $P$], [8~mm ($0.4 lambda_0$)],
+    [Diagonal mirror-plane spacing $d = P \/ sqrt(2)$], [5.657~mm],
+    [Wall period $P sqrt(2)$], [11.314~mm],
+    [Orthogonal-mode cutoff $c \/ (2 d)$], [26.5~GHz],
+    [Sample area per wall period], [$P^2 = 64$ mm²],
   )
 ]
 
-At 30~GHz the orthogonal polarization is below cutoff; the guide is single-mode for the TEM eigenpolarization. The plate spacing is set by the diagonal mirror-plane spacing $d$, not by the cell period $P$.
-
 === Two eigenpolarizations
 
-- Major-axis coupon: $bold(E) parallel u$, with the plates on the diagonal mirror planes normal to $u$. It gives $r_u$.
-- Minor-axis coupon: $bold(E) parallel v$, with the plates on the other diagonal mirror planes, normal to $v$. It gives $r_v$.
-- The two coupons have the same external guide cross-section and height $d$, but the half-pillar cut at the walls is different. They are two separate diagonal slices, not one sample rotated in the same guide.
+- Major-axis DUT: $bold(E) parallel u$, with the plates on the diagonal mirror planes normal to $u$. It gives $r_u$.
+- Minor-axis DUT: $bold(E) parallel v$, with the plates on the other diagonal mirror planes, normal to $v$. It gives $r_v$.
+- The two DUTs have the same external guide cross-section and height $d$, but the half-pillar cut at the walls is different.
+  - They are two separate diagonal slices, not one sample rotated in the same guide.
 
 #figure(
-  image("img/ppwg_cutout_major.svg", width: 92%),
+  image("img/ppwg_cutout_major.svg", width: 62%),
   caption: [
-    Major-axis coupon (top view). The square array has $P = 4$~mm; the elliptical pillar major axis is $u$. The PPWG plates (thick black lines) lie on the diagonal mirror planes normal to $u$, separated by $d = P\/sqrt(2)$. The shaded strip is the coupon; the half-pillars at the plates are completed by the mirror image, while the dashed orange ends are open sides, not mirrors. The wave propagates out of the page. $N = 2$ periods are shown.
+    Major-axis DUT (top view). Elliptical pillar major axis is $u$. The PPWG plates (thick black lines) lie on the diagonal mirror planes normal to $u$, separated by $d = P\/sqrt(2)$. The shaded strip is the DUT; the half-pillars at the plates are completed by the mirror image, while the dashed orange ends are open sides, not mirrors. The wave propagates out of the page. $N = 2$ periods are shown.
   ],
 )
 
 #figure(
-  image("img/ppwg_cutout_minor.svg", width: 92%),
+  image("img/ppwg_cutout_minor.svg", width: 62%),
   caption: [
-    Minor-axis coupon (top view). The same array, but the plates are on the other diagonal mirror planes, normal to $v$. This diagonal slice gives $r_v$. The guide height $d$ and wall period $P sqrt(2)$ are unchanged; only the half-pillar cut and the TEM $E$ direction change. The open ends are again not mirror walls.
+    Minor-axis DUT (top view). The same array, but the plates are on the other diagonal mirror planes, normal to $v$. This diagonal slice gives $r_v$. The guide height $d$ and wall period $P sqrt(2)$ are unchanged; only the half-pillar cut and the TEM $E$ direction change. The open ends are again not mirror walls.
   ],
 )
+
+
+== Proposed Measurement Setup
+
+- *DUTs.*
+  - Fabricate two uniform DUTs of the selected cell geometry (one phase shift): major-axis and minor-axis.
+  - All cells in a DUT are identical; a diagonal strip cut from the final nonuniform array is not valid because it mixes different phase shifts.
+  - Use $N = 2--3$ periods along the wall, the sample width is $N P sqrt(2)$ and the area is $N P^2$.
+  - The half-pillars at the walls are part of the DUT and must be printed with the correct cut.
+- *Guide.*
+  - The PEC plates lie on the diagonal mirror planes, separated by $d$~mm.
+  - The sample ground plane makes electrical contact with both plates.
+  - The placement of the DUTs would need to be controlled very precisely.
+- *Calibration.*
+  - Use one-port offset-short calibration at the sample reference plane.
+    - A PEC plate at the reference plane is the $l = 0$ short
+    - A short at the end of a known length of air-filled PPWG is an offset short with reflection coefficient $Gamma = -e^(-2 j k_0 l)$.
+  - A complete one-port error correction needs three known standards.
+    - Use the reference short plus two offset shorts of different known lengths (or a short-open-line set if the open fringing is modeled).
+  - The $50 Omega$ VNA port and the PPWG impedance differ, so a matching transition or taper is part of the fixture; the offset-short calibration removes it up to the sample plane.
+  - Use the same one-port calibration, reference plane, and dielectric stack thickness for both DUTs.
+  - The half-cells at the walls are part of the intended supercell and are not de-embedded.
+- *Measurement.*
+  - Record $S_11$ versus frequency for the major-axis DUT and the minor-axis DUT.
+  - Correct for air gap and other errors?
+  - The reflection phase must be unwrapped along frequency.
+- *Simulation check.*
+  - Simulate the exact diagonal supercell with PEC walls in CST and compare its eigenreflection with the Floquet unit-cell result.
+- *Remaining caveats.*
+  - The PEC walls mirror any fabrication asymmetry, so the fixture measures the symmetrized structure.
+  - The open sides along the wall are not mirrors; they cut cells and require $N > 1$ and/or absorbing edge treatment, as in PPWG FSS measurements @Sainadh2024.
+- Finally, the uniform DUT measures the cell with identical neighbors, matching the Floquet simulation
+  - The final phase-gradient array has different neighbors, and mutual coupling may shift the response.
 
 
 == Problems and Error Sources
@@ -276,41 +342,38 @@ At 30~GHz the orthogonal polarization is below cutoff; the guide is single-mode 
 - *Two models for one cell.*
   - To measure both polarization two different DUTs must be printed and measured.
   - With different manufacturing errors, changing not just geometry but also resulting in different air gaps in the two simulations, their predicted phases can differ appreciably.
+- *Rounded Corners.*
+  - Midcut of the cell is where the strongest electric field will be concentrated.
+  - Any change in the axis will alter the response measurable - and the change will always be there and cannot be corrected for. We use round extrusion nozzle so the corners will be rounded.
+  - Axis will be shortened, among other problems.
+  - There is no good way to combat this efficiently,  it could give us some idea how 3D printer distorts the geometry, however the geometry will be distorted in a different way in the final array.
 - *Phase is the sensitive quantity.*
   - The cell is resonant and the design variable is the reflection phase, not the magnitude.
   - A small geometry error or air gap can produce a much larger phase error than amplitude error.
   - The phase coverage and the $90°$ inter-axis offset are tight requirements, so even a phase discrepancy that looks small in magnitude can be significant here.
 - *Air gap.*
   - The DUT-to-plate gap is the second unresolved error.
-  - It is not removed by TRL or by half-fixture de-embedding - it must be measured, controlled mechanically, or included in the full-wave model.
+  - It is not removed by one-port offset-short calibration or by half-fixture de-embedding - it must be measured, controlled mechanically, or included in the full-wave model.
   - The two PPWG papers checked here do not report an explicit correction for this gap.
-
-Both models must therefore be cross-validated against the exact coupon geometry, including the manufacturing error and the measured air gap, before either is used as the phase reference for the measurement.
+- *Conclusions:* I don't think any meaningful information can be extracted, DUT won't be representative of the final product, measuring setup leads to inaccuracies that are rather hard to correct for.
+  - Theoretically we could analyze errors of the 3D printing, not specific for our problem, but more general ones -- and then create some correction. However it's hard to say how beneficial would that be.
+  - Accuracy in low tens of degrees is not sufficient.
 
 
 === Air Gap
 
-- TRL calibration removes the feed transition and sets the reference plane @Sainadh2024.
-  - Fusco goes further and de-embed the test fixture by simulating its two halves and combining their transmission matrices with the measured DUT response @Fusco2008.
-  - Both remove feed/fixture contributions, neither paper reports an explicit correction for a DUT-to-plate air gap.
+- A one-port offset-short calibration at the sample plane removes the feed transition and sets the reference plane. The reference papers use two-port TRL @Sainadh2024 or half-fixture de-embedding @Fusco2008; those are not directly available in a single-ended setup.
+  - Munir et al. de-embed the fixture by simulating its two halves and combining their transmission matrices with the measured DUT response @Fusco2008.
+  - Neither paper reports an explicit correction for a DUT-to-plate air gap.
 - The intended plate boundary is a PEC symmetry plane.
   - A thin air gap between the dielectric cut face and the plate is a series capacitance in the normal-field path.
   - The electric field concentrates in the low-permittivity gap, changing the effective capacitance and phase and breaking the ideal mirror boundary.
-  - At 30~GHz even a small gap can matter because the plate spacing is only 2.83~mm. This becomes a smaller problem at 15~GHz where array will be design, but still significant enough to cause couple of degrees of error.
-- Because the gap sits at the DUT boundary, an empty-guide TRL calibration does not see it, and the half-fixture de-embedding of @Fusco2008 does not remove it either.
+  - At 15~GHz even a small gap can matter because the plate spacing is only 5.66~mm.
+- Because the gap sits at the DUT boundary, an empty-guide one-port calibration does not see it, and the half-fixture de-embedding of @Fusco2008 does not remove it either.
   - It must be controlled mechanically or included explicitly in the full-wave model.
   - Possible mitigations are pressure/clamping, conductive coating or gasketing at the cut faces, and measuring the gap and adding it to the CST model.
+- #INFO air gap correction is quite well described problem in rectangular waveguide.
 
-#TODO The DUT-to-plate air-gap de-embedding still needs to be checked. The PPWG references above do not explicitly treat this gap.
-
-== Proposed Measurement Setup
-
-- *Coupons.* Fabricate two uniform coupons of the selected cell geometry (one phase shift): major-axis and minor-axis. All cells in a coupon are identical; a diagonal strip cut from the final nonuniform array is not valid because it mixes different phase shifts. Use $N = 2$--3 periods along the wall (the figures show $N = 2$); the sample width is $N P sqrt(2)$ and the area is $N P^2$. The half-pillars at the walls are part of the coupon and must be printed with the correct cut.
-- *Guide.* The PEC plates lie on the diagonal mirror planes, separated by $d = 2.83$~mm. The sample ground plane makes electrical contact with both plates. The guide cross-section is $d times N P sqrt(2)$; for $N = 3$ the width is about 17~mm. The orthogonal mode is below cutoff at 30~GHz.
-- *Calibration.* Perform TRL calibration of the empty PPWG and set the reference plane at the sample ground plane. Use the same reference plane and the same dielectric stack thickness for both coupons. The half-cells at the walls are part of the intended supercell and are not de-embedded.
-- *Measurement.* Record $S_11$ versus frequency for the major-axis coupon and the minor-axis coupon. Extract the complex eigenreflections $r_u$ and $r_v$, then compute $phi_u$, $phi_v$, $Delta phi$, the amplitude ratio, and the axial ratio. The reflection phase must be unwrapped along frequency.
-- *Simulation check.* Simulate the exact diagonal supercell with PEC walls in CST and compare its eigenreflection with the Floquet unit-cell result. If the two disagree, check the wall spacing, the parity of the cell on the wall, the open-side treatment, and the air gap before fabricating.
-- *Remaining caveats.* The PEC walls mirror any fabrication asymmetry, so the fixture measures the symmetrized structure. The open sides along the wall are not mirrors; they cut cells and require $N > 1$ and/or absorbing edge treatment, as in PPWG FSS measurements @Sainadh2024. Finally, the uniform coupon measures the cell with identical neighbours, matching the Floquet simulation; the final phase-gradient array has different neighbours, and mutual coupling may shift the response. That is an array-level effect, not a coupon error.
 
 #pagebreak()
 = Simulation of the Unit cell
@@ -350,16 +413,16 @@ Both models must therefore be cross-validated against the exact coupon geometry,
 - Adaptive meshing was used, to secure it's accuracy while maintaining good perforamce a frequency bandwidth od 1~GHz at $f_0=30$~GHz was used.
 
 == Simulations Results #TODO
-- Initial simulations ran with low sampling of `a` and with `ratio=1`.
-  - Simulations results were similar to those seen in @Beccaria2025.
-  - Structure behaved generally as expected - at higher permittivities ($>= 7$) structure exhibited multiple resonance at reasonable height, leading to the slope being too steep.
-  - Within a single resonance the highest achieved phase range with slope of $<= 400 degree/"mm"$  was around $320 degree$.
-  - Void structure didn't exhibit significantly better behavior in order to justify it.
-  - Later when `ratio` was introduced phase range of the cell decreased significantly.
-- Behavior of the UC was too complex to optimize by hand $->$ surrogate model based modeling and optimization on that model was used.
 - #TODO Finish this sections.
   - Conclusion of the preliminary study.
   - Need to export plots from the data explorer, not just for `ratio=1`.
+- Initial simulations ran with low sampling of `a` and with `ratio=1`.
+  - Simulations results were similar to those seen in @Beccaria2025. Validated results from @Beccaria2025.
+  - Structure behaved generally as expected - at higher permittivities ($>= 7$) structure exhibited multiple resonance at reasonable height, leading to the slope being too steep.
+  - Within a single resonance the highest achieved phase range with slope of $<= 400 degree "mm"^(-1)$  was around $320 degree$.
+  - Void structure didn't exhibit significantly better behavior in order to justify it.
+  - Later when `ratio` was introduced phase range of the cell decreased significantly.
+- Behavior of the UC was too complex to optimize by hand $->$ surrogate model based modeling and optimization on that model was used.
 
 
 
